@@ -1,6 +1,7 @@
+import { Buffer } from "node:buffer";
 import type { Sondage } from "../domain/sondage";
 import { ErreurApplication } from "./erreurs";
-import type { SondageRepository } from "./ports";
+import type { PositionCurseurSondage, SondageRepository } from "./ports";
 
 export class RequeteSondagesInvalide extends ErreurApplication {
   readonly code = "requete-sondages-invalide";
@@ -27,25 +28,42 @@ export class ListerSondages {
     if (!Number.isInteger(limite) || limite < 1 || limite > 100) {
       throw new RequeteSondagesInvalide("Le paramètre limite doit être compris entre 1 et 100");
     }
-    if (commande.curseur !== undefined && commande.curseur.trim() === "") {
-      throw new RequeteSondagesInvalide("Le paramètre curseur ne peut pas être vide");
-    }
+    const position = commande.curseur === undefined ? undefined : decoderCurseur(commande.curseur);
 
-    const tousLesSondages = await this.sondages.listerParAssociation(commande.associationId);
-    let debut = 0;
-    if (commande.curseur !== undefined) {
-      const indexCurseur = tousLesSondages.findIndex(sondage => sondage.id === commande.curseur);
-      if (indexCurseur < 0) {
-        throw new RequeteSondagesInvalide("Le curseur ne correspond à aucun sondage de cette association");
-      }
-      debut = indexCurseur + 1;
-    }
-
-    const page = tousLesSondages.slice(debut, debut + limite);
-    const aUnePageSuivante = debut + page.length < tousLesSondages.length;
+    const resultats = await this.sondages.listerParAssociation(commande.associationId, position, limite + 1);
+    const aUnePageSuivante = resultats.length > limite;
+    const page = resultats.slice(0, limite);
     return {
       sondages: page,
-      prochainCurseur: aUnePageSuivante ? page[page.length - 1].id : null,
+      prochainCurseur: aUnePageSuivante ? encoderCurseur(page[page.length - 1]) : null,
     };
+  }
+}
+
+function encoderCurseur(sondage: Sondage): string {
+  return Buffer.from(JSON.stringify({
+    debut: sondage.periode.dateDebut.toISOString(),
+    id: sondage.id,
+  })).toString("base64url");
+}
+
+function decoderCurseur(curseur: string): PositionCurseurSondage {
+  try {
+    if (!/^[A-Za-z0-9_-]+$/.test(curseur)) throw new Error("Jeton mal formé");
+    const valeur: unknown = JSON.parse(Buffer.from(curseur, "base64url").toString("utf8"));
+    if (typeof valeur !== "object" || valeur === null ||
+        typeof (valeur as { debut?: unknown }).debut !== "string" ||
+        typeof (valeur as { id?: unknown }).id !== "string") {
+      throw new Error("Position mal formée");
+    }
+    const { debut, id } = valeur as { debut: string; id: string };
+    const date = new Date(debut);
+    if (Number.isNaN(date.getTime()) || date.toISOString() !== debut ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      throw new Error("Position invalide");
+    }
+    return { debut: date, id };
+  } catch {
+    throw new RequeteSondagesInvalide("Le paramètre curseur est invalide");
   }
 }
