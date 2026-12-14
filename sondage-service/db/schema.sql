@@ -1,3 +1,36 @@
 -- Schéma de la base du service métier, exécuté à la création du conteneur PostgreSQL.
 -- Après modification : docker compose down -v && docker compose up -d
-SELECT 1;
+CREATE TABLE IF NOT EXISTS sondages (
+  id             UUID PRIMARY KEY,
+  question       VARCHAR(500) NOT NULL,
+  mode           VARCHAR(10)  NOT NULL CHECK (mode IN ('unique', 'multiple')),
+  debut          TIMESTAMPTZ  NOT NULL,
+  fin            TIMESTAMPTZ  NOT NULL,
+  association_id VARCHAR(64)  NOT NULL,
+  createur_id    VARCHAR(64)  NOT NULL,
+  version        INTEGER      NOT NULL DEFAULT 0,
+  CHECK (debut < fin)
+);
+
+CREATE TABLE IF NOT EXISTS sondage_options (
+  sondage_id UUID         NOT NULL REFERENCES sondages(id) ON DELETE CASCADE,
+  rang       INTEGER      NOT NULL,
+  libelle    VARCHAR(200) NOT NULL,
+  PRIMARY KEY (sondage_id, rang),
+  UNIQUE (sondage_id, libelle)
+);
+
+CREATE TABLE IF NOT EXISTS votes (
+  id         UUID        PRIMARY KEY,
+  sondage_id UUID        NOT NULL REFERENCES sondages(id) ON DELETE CASCADE,
+  votant_id  VARCHAR(64) NOT NULL,
+  le         TIMESTAMPTZ NOT NULL,
+  UNIQUE (sondage_id, votant_id)
+);
+
+CREATE TABLE IF NOT EXISTS vote_choix (
+  vote_id UUID         NOT NULL REFERENCES votes(id) ON DELETE CASCADE,
+  rang    INTEGER      NOT NULL,
+  libelle VARCHAR(200) NOT NULL,
+  PRIMARY KEY (vote_id, rang)
+);
