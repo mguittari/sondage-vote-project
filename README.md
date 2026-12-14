@@ -28,12 +28,27 @@ npm ci
 npm run dev
 ```
 
-Depuis le dossier du service :
+Le service sondage persiste dans PostgreSQL (`SondageRepositoryPostgres`, schéma dans
+`sondage-service/db/schema.sql`, verrouillage optimiste par colonne `version`).
+`SondageRepositoryMemoire` sert aux tests sans base : il copie le sondage à chaque lecture et
+enregistrement, si bien que modifier un sondage chargé ne change rien avant `enregistrer`.
 
-`SondageRepositoryMemoire` fait une copie à chaque lecture et enregistrement :
-modifier un sondage chargé ne modifie pas la version stockée avant l'appel à
-`enregistrer`. Ce stockage est temporaire ; l'adaptateur PostgreSQL du sondage
-reste à écrire. Le schéma SQL du service sondage est encore un emplacement vide.
+## Routes de l'API (service sondage)
+
+Contrat complet : `sondage-service/openapi.yaml`, servi sur http://localhost:3000/docs.
+
+| Méthode | Route | Rôle | Succès | Erreurs possibles |
+|---|---|---|---|---|
+| `GET` | `/sante` | Sonde de santé | 200 | – |
+| `POST` | `/sondages` | Créer un sondage | 201 + `Location` | 400, 422, 500 |
+| `GET` | `/sondages?associationId=…&limite=…&curseur=…` | Lister les sondages d'une association, paginés par curseur | 200 | 400, 500 |
+| `GET` | `/sondages/{id}` | Consulter un sondage | 200 | 400, 404, 500 |
+| `GET` | `/sondages/{id}/resultats` | Consulter les résultats | 200 | 400, 404, 500 |
+| `POST` | `/sondages/{id}/votes` | Voter | 201 + `Location` | 400, 404, 409, 422, 500 |
+
+Toute autre route répond `404` (`route-inconnue`). Toutes les erreurs sont au format Problem
+Details (RFC 9457), `Content-Type: application/problem+json`, avec un `type` stable de la forme
+`https://exemple.fr/problemes/<code>`.
 
 ## Ce qui peut échouer, route par route
 
@@ -52,12 +67,14 @@ reste à écrire. Le schéma SQL du service sondage est encore un emplacement vi
 | Erreur | Statut | Route |
 |---|---|---|
 | `requete-invalide` (JSON illisible), `entree-invalide` (champ) | 400 | `POST /sondages`, `POST /sondages/{id}/votes` |
-| `requete-sondages-invalide` | 400 | `GET /sondages` |
+| `entree-invalide` (`associationId` absent, `limite` invalide), `requete-sondages-invalide` (curseur illisible) | 400 | `GET /sondages` |
 | `entree-invalide` (`id` non UUID) | 400 | Toutes les routes `/sondages/{id}…` |
 | `sondage-introuvable` | 404 | Toutes les routes `/sondages/{id}…` |
+| `route-inconnue` | 404 | Toute route absente du contrat |
 | `sondage-hors-periode`, `deja-vote`, `conflit-ecriture` | 409 | `POST /sondages/{id}/votes` |
 | `question-vide`, `options-insuffisantes`, `options-en-double`, `periode-invalide`, `association-introuvable` | 422 | `POST /sondages` |
 | `membre-requis`, `bulletin-vide`, `option-inconnue`, `choix-en-double`, `choix-unique-depasse` | 422 | `POST /sondages/{id}/votes` |
+| `erreur-interne` (toute erreur inattendue, journalisée côté serveur, sans détail dans la réponse) | 500 | Toutes les routes métier |
 
 - **400 ou 422 ?** 400 si la forme est mauvaise (`debut: "hier"`) ; 422 si la requête est bien
   formée mais enfreint une règle métier (`debut` après `fin`).
