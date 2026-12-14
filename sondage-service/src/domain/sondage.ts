@@ -24,7 +24,7 @@ export class SondageHorsPeriode extends ErreurDomaine {
 
 export class DejaVote extends ErreurDomaine {
     readonly code = "deja-vote"; 
-    constructor (sondageId:string, votantId:string) {super(`${votantId}a déjà voté au ${sondageId}`)}
+    constructor (sondageId:string, votantId:string) {super(`${votantId} a déjà voté au sondage ${sondageId}`)}
 }
 
 export class BulletinVide extends ErreurDomaine {
