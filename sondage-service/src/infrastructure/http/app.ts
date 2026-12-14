@@ -17,6 +17,14 @@ import {
 } from "../../domain/sondage";
 import { SondageIntrouvable } from "../../application/erreurs";
 import { PeriodeSondage } from "../../domain/PeriodeSondage";
+import {
+  EntreeInvalide,
+  SchemaListeSondagesQuery,
+  SchemaNouveauSondage,
+  SchemaNouveauVote,
+  SchemaParametresSondage,
+  valider,
+} from "./schemas";
 
 
 const CONTRAT = fileURLToPath(new URL("../../../openapi.yaml", import.meta.url));
@@ -37,33 +45,49 @@ export async function construireApp(
   await app.register(swagger, { mode: "static", specification: { path: CONTRAT, baseDir: "" } });
   await app.register(swaggerUi, { routePrefix: "/docs" });
 
-  type BodyNouveauSondage = {
-  question: string;
-  options: string[];
-  mode: "unique" | "multiple";
-  periode: {
-    debut: string;
-    fin: string;
-  };
-  associationId: string;
-  createurId: string;
-};
-
+  app.setErrorHandler((erreur: Error & { statusCode?: number }, req, reply) => {
+    if (erreur instanceof EntreeInvalide) {
+      return reply.type("application/problem+json").status(400).send({
+        type: "about:blank",
+        title: "Entrée invalide",
+        status: 400,
+        erreurs: erreur.erreurs,
+        instance: req.url,
+      });
+    }
+    if (erreur.statusCode && erreur.statusCode < 500) {
+      return reply.type("application/problem+json").status(erreur.statusCode).send({
+        type: "about:blank",
+        title: "Requête invalide",
+        status: erreur.statusCode,
+        detail: erreur.message,
+        instance: req.url,
+      });
+    }
+    req.log.error(erreur);
+    return reply.type("application/problem+json").status(500).send({
+      type: "about:blank",
+      title: "Erreur interne",
+      status: 500,
+      instance: req.url,
+    });
+  });
 
   app.get("/sante", async () => ({ statut: "ok" }));
 
   // écrire ici les routes du contrat OpenAPI pour lesquels on veut générer des routes HTTP
 
   app.get<{ Querystring: { associationId?: string; limite?: string; curseur?: string } }>("/sondages", async (request, reply) => {
+    const requete = valider(SchemaListeSondagesQuery, request.query);
     if (!listerSondages) {
       return reply.status(501).send({ message: "Liste des sondages non configurée" });
     }
 
     try {
       const page = await listerSondages.executer({
-        associationId: request.query.associationId ?? "",
-        limite: request.query.limite === undefined ? undefined : Number(request.query.limite),
-        curseur: request.query.curseur,
+        associationId: requete.associationId,
+        limite: requete.limite,
+        curseur: requete.curseur,
       });
       return reply.status(200).send({
         sondages: page.sondages.map(sondage => ({
@@ -93,16 +117,17 @@ export async function construireApp(
     }
   });
 
-  app.post<{ Body: BodyNouveauSondage }>("/sondages", async (request, reply) => {
+  app.post("/sondages", async (request, reply) => {
+    const corps = valider(SchemaNouveauSondage, request.body);
     const commande = {
-  ...request.body,
-  periode: new PeriodeSondage(
-    new Date(request.body.periode.debut),
-    new Date(request.body.periode.fin),
-  ),
-};
+      ...corps,
+      periode: new PeriodeSondage(
+        new Date(corps.periode.debut),
+        new Date(corps.periode.fin),
+      ),
+    };
 
-const sondage = await creerSondage.executer(commande);
+    const sondage = await creerSondage.executer(commande);
     reply
       .header("Location", `/sondages/${sondage.id}`)
       .status(201)
@@ -126,7 +151,8 @@ const sondage = await creerSondage.executer(commande);
     }
 
     try {
-      const sondage = await consulterSondage.executer(request.params.id);
+      const { id } = valider(SchemaParametresSondage, request.params);
+      const sondage = await consulterSondage.executer(id);
       return reply.status(200).send({
         id: sondage.id,
         question: sondage.question,
@@ -158,7 +184,8 @@ const sondage = await creerSondage.executer(commande);
     }
 
     try {
-      const resultats = await consulterResultats.executer(request.params.id);
+      const { id } = valider(SchemaParametresSondage, request.params);
+      const resultats = await consulterResultats.executer(id);
       return reply.status(200).send(resultats);
     } catch (erreur) {
       if (erreur instanceof SondageIntrouvable) {
@@ -177,28 +204,20 @@ const sondage = await creerSondage.executer(commande);
     Params: { id: string };
     Body: { votantId: string; options: string[] };
   }>("/sondages/:id/votes", async (request, reply) => {
+    const { id } = valider(SchemaParametresSondage, request.params);
+    const corps = valider(SchemaNouveauVote, request.body);
     if (!voter) {
       return reply.status(501).send({ message: "Vote non configuré" });
-    }
-    if (typeof request.body?.votantId !== "string" ||
-        !Array.isArray(request.body.options) ||
-        !request.body.options.every(option => typeof option === "string")) {
-      return reply.type("application/problem+json").status(400).send({
-        type: "about:blank",
-        title: "Requête invalide",
-        status: 400,
-        detail: "Le corps doit contenir votantId et un tableau options de chaînes",
-      });
     }
 
     try {
       const vote = await voter.executer({
-        sondageId: request.params.id,
-        votantId: request.body.votantId,
-        choix: request.body.options,
+        sondageId: id,
+        votantId: corps.votantId,
+        choix: corps.options,
       });
       return reply
-        .header("Location", `/sondages/${request.params.id}/votes/${vote.id}`)
+        .header("Location", `/sondages/${id}/votes/${vote.id}`)
         .status(201)
         .send({
           id: vote.id,

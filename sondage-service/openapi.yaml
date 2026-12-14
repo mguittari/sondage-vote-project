@@ -65,7 +65,7 @@ paths:
           in: query
           required: true
           description: Identifiant de l'association dont on liste les sondages
-          schema: { type: string }
+          schema: { type: string, minLength: 1, maxLength: 128 }
         - $ref: "#/components/parameters/Limite"
         - $ref: "#/components/parameters/Curseur"
       description: |
@@ -164,7 +164,7 @@ components:
       name: id
       in: path
       required: true
-      schema: { type: string }
+      schema: { type: string, format: uuid }
     Limite:
       name: limite
       in: query
@@ -176,7 +176,7 @@ components:
       in: query
       required: false
       description: Jeton opaque reçu dans `prochainCurseur` ; absent pour la première page
-      schema: { type: string, minLength: 1 }
+      schema: { type: string, minLength: 1, maxLength: 2048 }
   responses:
     Probleme:
       description: Erreur au format Problem Details
@@ -189,31 +189,39 @@ components:
       description: Curseur de la page suivante, `null` si c'est la dernière
     PeriodeSondage:
       type: object
+      additionalProperties: false
       required: [debut, fin]
       properties:
         debut: { type: string, format: date-time }
         fin: { type: string, format: date-time }
     NouveauSondage:
       type: object
+      additionalProperties: false
       required: [question, options, mode, periode, associationId, createurId]
       properties:
-        question: { type: string, minLength: 1 }
+        question: { type: string, minLength: 1, maxLength: 500 }
         options:
           type: array
-          minItems: 2
-          uniqueItems: true
-          items: { type: string }
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 128 }
         mode: { type: string, enum: [unique, multiple] }
         periode: { $ref: "#/components/schemas/PeriodeSondage" }
-        associationId: { type: string }
-        createurId: { type: string }
+        associationId: { type: string, minLength: 1, maxLength: 128 }
+        createurId: { type: string, minLength: 1, maxLength: 128 }
     Sondage:
-      allOf:
-        - $ref: "#/components/schemas/NouveauSondage"
-        - type: object
-          required: [id]
-          properties:
-            id: { type: string }
+      type: object
+      required: [id, question, options, mode, periode, associationId, createurId]
+      properties:
+        id: { type: string, format: uuid }
+        question: { type: string, minLength: 1, maxLength: 500 }
+        options:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 128 }
+        mode: { type: string, enum: [unique, multiple] }
+        periode: { $ref: "#/components/schemas/PeriodeSondage" }
+        associationId: { type: string, minLength: 1, maxLength: 128 }
+        createurId: { type: string, minLength: 1, maxLength: 128 }
     ResultatsSondage:
       type: object
       required: [sondageId, nombreVotes, options]
@@ -234,22 +242,25 @@ components:
               nombreChoix: { type: integer, minimum: 0 }
     NouveauVote:
       type: object
+      additionalProperties: false
       required: [votantId, options]
       properties:
-        votantId: { type: string }
+        votantId: { type: string, minLength: 1, maxLength: 128 }
         options:
           type: array
-          minItems: 1
-          uniqueItems: true
-          items: { type: string }
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 128 }
     Vote:
-      allOf:
-        - $ref: "#/components/schemas/NouveauVote"
-        - type: object
-          required: [id, le]
-          properties:
-            id: { type: string }
-            le: { type: string, format: date-time }
+      type: object
+      required: [id, votantId, options, le]
+      properties:
+        id: { type: string, format: uuid }
+        votantId: { type: string, minLength: 1, maxLength: 128 }
+        options:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 128 }
+        le: { type: string, format: date-time }
     Probleme:
       type: object
       required: [type, title, status]
@@ -259,3 +270,12 @@ components:
         status: { type: integer }
         detail: { type: string }
         instance: { type: string }
+        erreurs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [champ, message]
+            properties:
+              champ: { type: string }
+              message: { type: string }
