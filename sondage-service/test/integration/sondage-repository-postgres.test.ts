@@ -134,13 +134,33 @@ describe("SondageRepositoryPostgres", () => {
     const autreAssociation = unSondageQuiCommence("2026-12-15T00:00:00Z", "association-2");
     for (const s of [ancien, recentA, autreAssociation, recentB]) await repository.enregistrer(s);
 
-    const liste = await repository.listerParAssociation("association-1");
+    const liste = await repository.listerParAssociation("association-1", undefined, 100);
 
     const [premierRecent, secondRecent] = [recentA.id, recentB.id].sort().reverse();
     expect(liste.map((s) => s.id)).toEqual([premierRecent, secondRecent, ancien.id]);
+    expect(liste[2].options).toEqual(["Oui", "Non"]);
+  });
+
+  it("pagine par curseur sans doublon ni oubli, y compris à date égale", async () => {
+    const ancien = unSondageQuiCommence("2026-11-01T00:00:00Z");
+    const recentA = unSondageQuiCommence("2026-12-01T00:00:00Z");
+    const recentB = unSondageQuiCommence("2026-12-01T00:00:00Z");
+    for (const s of [ancien, recentA, recentB]) await repository.enregistrer(s);
+
+    const page1 = await repository.listerParAssociation("association-1", undefined, 2);
+    const dernier = page1[page1.length - 1];
+    const page2 = await repository.listerParAssociation(
+      "association-1",
+      { debut: dernier.periode.dateDebut, id: dernier.id },
+      2,
+    );
+
+    const [premierRecent, secondRecent] = [recentA.id, recentB.id].sort().reverse();
+    expect(page1.map((s) => s.id)).toEqual([premierRecent, secondRecent]);
+    expect(page2.map((s) => s.id)).toEqual([ancien.id]);
   });
 
   it("renvoie une liste vide pour une association sans sondage", async () => {
-    expect(await repository.listerParAssociation("association-inconnue")).toEqual([]);
+    expect(await repository.listerParAssociation("association-inconnue", undefined, 100)).toEqual([]);
   });
 });

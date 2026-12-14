@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { SondageRepository } from "../../application/ports";
+import type { PositionCurseurSondage, SondageRepository } from "../../application/ports";
 import { ConflitDEcriture } from "../../application/erreurs";
 import { PeriodeSondage } from "../../domain/PeriodeSondage";
 import { Sondage, type ModeDeChoix } from "../../domain/sondage";
@@ -66,16 +66,55 @@ export class SondageRepositoryPostgres implements SondageRepository {
         return sondage;
     }
 
-    // Ordre de l'ADR 0001 : debut puis id décroissants (id départage les dates égales).
-    async listerParAssociation(associationId: string): Promise<Sondage[]> {
-        const { rows } = await this.pool.query<{ id: string }>(
-            `SELECT id FROM sondages
-              WHERE association_id = $1
-              ORDER BY debut DESC, id DESC`,
-            [associationId],
+    async listerParAssociation(associationId: string, après: PositionCurseurSondage | undefined, limite: number): Promise<Sondage[]> {
+        const { rows } = await this.pool.query<{
+            id: string; question: string; mode: ModeDeChoix; debut: Date; fin: Date;
+            association_id: string; createur_id: string; libelle: string | null;
+        }>(
+            `WITH page AS (
+                SELECT id, question, mode, debut, fin, association_id, createur_id
+                  FROM sondages
+                 WHERE association_id = $1
+                   AND ($2::timestamptz IS NULL OR (debut, id) < ($2::timestamptz, $3::uuid))
+                 ORDER BY debut DESC, id DESC
+                 LIMIT $4
+            )
+            SELECT page.id, page.question, page.mode, page.debut, page.fin,
+                   page.association_id, page.createur_id, options.libelle
+              FROM page
+              LEFT JOIN sondage_options AS options ON options.sondage_id = page.id
+             ORDER BY page.debut DESC, page.id DESC, options.rang`,
+            [associationId, après?.debut ?? null, après?.id ?? null, limite],
         );
-        const sondages = await Promise.all(rows.map((l) => this.trouverParId(l.id)));
-        return sondages.filter((s): s is Sondage => s !== null);
+
+        const sondages = new Map<string, { question: string; mode: ModeDeChoix; debut: Date; fin: Date;
+            associationId: string; createurId: string; options: string[] }>();
+        for (const ligne of rows) {
+            let valeur = sondages.get(ligne.id);
+            if (!valeur) {
+                valeur = {
+                    question: ligne.question,
+                    mode: ligne.mode,
+                    debut: ligne.debut,
+                    fin: ligne.fin,
+                    associationId: ligne.association_id,
+                    createurId: ligne.createur_id,
+                    options: [],
+                };
+                sondages.set(ligne.id, valeur);
+            }
+            if (ligne.libelle !== null) valeur.options.push(ligne.libelle);
+        }
+
+        return [...sondages].map(([id, valeur]) => Sondage.restaurer(id, {
+            question: valeur.question,
+            options: valeur.options,
+            mode: valeur.mode,
+            periode: new PeriodeSondage(valeur.debut, valeur.fin),
+            associationId: valeur.associationId,
+            createurId: valeur.createurId,
+            votes: [],
+        }));
     }
 
     async enregistrer(sondage: Sondage): Promise<void> {
