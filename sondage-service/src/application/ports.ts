@@ -2,6 +2,7 @@ import type { Sondage } from "../domain/sondage";
 
 export interface SondageRepository {
   trouverParId(id: string): Promise<Sondage | null>;
+  listerParAssociation(associationId: string): Promise<Sondage[]>;
   enregistrer(sondage: Sondage): Promise<void>;
 }
 
