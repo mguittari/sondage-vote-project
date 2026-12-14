@@ -43,9 +43,10 @@ components:
   schemas:
     Identifiants:
       type: object
+      additionalProperties: false
       required: [email, motDePasse]
       properties:
-        email: { type: string, format: email }
+        email: { type: string, format: email, minLength: 3, maxLength: 254 }
         motDePasse: { type: string, minLength: 12, maxLength: 128 }
     Utilisateur:
       type: object
@@ -63,3 +64,12 @@ components:
         status: { type: integer }
         detail: { type: string }
         instance: { type: string }
+        erreurs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [champ, message]
+            properties:
+              champ: { type: string }
+              message: { type: string }

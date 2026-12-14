@@ -10,10 +10,13 @@ import { construireApp } from "../../src/infrastructure/http/app";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
 
 const maintenant = new Date("2026-12-14T12:00:00Z");
+const idSondage = "11111111-1111-4111-8111-111111111111";
+const idSondageCree = "33333333-3333-4333-8333-333333333333";
+const idVote = "22222222-2222-4222-8222-222222222222";
 
 function sondageDeTest(): Sondage {
   return Sondage.creer({
-    id: "sondage-1",
+    id: idSondage,
     question: "Où organiser la réunion ?",
     options: ["Aix", "Toulon"],
     mode: "unique",
@@ -35,7 +38,7 @@ async function contexte(avecVote = false) {
   const creerSondage = new CreerSondage(
     { existe: async () => true },
     sondages,
-    { nouveau: () => "sondage-cree" },
+    { nouveau: () => idSondageCree },
   );
   const consulterSondage = new ConsulterSondage(sondages);
   const listerSondages = new ListerSondages(sondages);
@@ -43,7 +46,7 @@ async function contexte(avecVote = false) {
   const voter = new Voter(
     sondages,
     { appartientA: async () => true },
-    { nouveau: () => "vote-cree" },
+    { nouveau: () => idVote },
     { maintenant: () => maintenant },
   );
 
@@ -78,12 +81,12 @@ describe("routes HTTP des sondages", () => {
 
     expect(reponse.statusCode).toBe(201);
     expect(reponse.json()).toMatchObject({
-      id: "sondage-cree",
+      id: idSondageCree,
       question: "Où organiser la réunion ?",
       options: ["Aix", "Toulon"],
       associationId: "association-1",
     });
-    expect(reponse.headers.location).toBe("/sondages/sondage-cree");
+    expect(reponse.headers.location).toBe(`/sondages/${idSondageCree}`);
     expect(reponse.json()).not.toHaveProperty("votes");
     await app.close();
   });
@@ -98,7 +101,7 @@ describe("routes HTTP des sondages", () => {
     expect(reponse.statusCode).toBe(200);
     expect(reponse.json().sondages).toHaveLength(1);
     expect(reponse.json().sondages[0]).toMatchObject({
-      id: "sondage-1",
+      id: idSondage,
       question: "Où organiser la réunion ?",
     });
     await app.close();
@@ -106,11 +109,11 @@ describe("routes HTTP des sondages", () => {
 
   it("GET /sondages/:id renvoie le sondage", async () => {
     const { app } = await contexte();
-    const reponse = await app.inject({ method: "GET", url: "/sondages/sondage-1" });
+    const reponse = await app.inject({ method: "GET", url: `/sondages/${idSondage}` });
 
     expect(reponse.statusCode).toBe(200);
     expect(reponse.json()).toMatchObject({
-      id: "sondage-1",
+      id: idSondage,
       question: "Où organiser la réunion ?",
       options: ["Aix", "Toulon"],
     });
@@ -122,14 +125,14 @@ describe("routes HTTP des sondages", () => {
     const { app } = await contexte();
     const reponse = await app.inject({
       method: "POST",
-      url: "/sondages/sondage-1/votes",
+      url: `/sondages/${idSondage}/votes`,
       payload: { votantId: "membre-1", options: ["Aix"] },
     });
 
     expect(reponse.statusCode).toBe(201);
-    expect(reponse.headers.location).toBe("/sondages/sondage-1/votes/vote-cree");
+    expect(reponse.headers.location).toBe(`/sondages/${idSondage}/votes/${idVote}`);
     expect(reponse.json()).toEqual({
-      id: "vote-cree",
+      id: idVote,
       votantId: "membre-1",
       options: ["Aix"],
       le: maintenant.toISOString(),
@@ -141,12 +144,12 @@ describe("routes HTTP des sondages", () => {
     const { app } = await contexte(true);
     const reponse = await app.inject({
       method: "GET",
-      url: "/sondages/sondage-1/resultats",
+      url: `/sondages/${idSondage}/resultats`,
     });
 
     expect(reponse.statusCode).toBe(200);
     expect(reponse.json()).toEqual({
-      sondageId: "sondage-1",
+      sondageId: idSondage,
       nombreVotes: 1,
       options: [
         { option: "Aix", nombreChoix: 1 },

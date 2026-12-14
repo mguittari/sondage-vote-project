@@ -2,18 +2,13 @@ import Fastify, { type FastifyInstance } from "fastify";
 import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
 import type { Inscrire } from "../../application/cas-usage";
 import { EmailDejaUtilise, EmailInvalide, ErreurAuth } from "../../domain/modele";
+import { EntreeInvalide, SchemaInscription, valider } from "./schemas";
 
 export interface CasUsageAuth {
   inscrire: Inscrire;
 }
-
-const Identifiants = z.object({
-  email: z.string().trim().min(3).max(254),
-  motDePasse: z.string().min(12).max(128),
-});
 
 const TYPE_BASE = "https://exemple.fr/problemes/";
 const STATUTS = new Map<Function, number>([
@@ -21,16 +16,6 @@ const STATUTS = new Map<Function, number>([
   [EmailDejaUtilise, 409],
 ]);
 const CONTRAT = fileURLToPath(new URL("../../../openapi.yaml", import.meta.url));
-
-class EntreeInvalide extends Error {
-  constructor(readonly erreurs: { champ: string; message: string }[]) { super("Entrée invalide"); }
-}
-
-function valider<T>(schema: z.ZodType<T>, donnees: unknown): T {
-  const r = schema.safeParse(donnees);
-  if (!r.success) throw new EntreeInvalide(r.error.issues.map((i) => ({ champ: i.path.join("."), message: i.message })));
-  return r.data;
-}
 
 export async function construireApp(cas: CasUsageAuth): Promise<FastifyInstance> {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
@@ -53,7 +38,7 @@ export async function construireApp(cas: CasUsageAuth): Promise<FastifyInstance>
   app.get("/sante", async () => ({ statut: "ok" }));
 
   app.post("/auth/inscription", async (req, reply) => {
-    const u = await cas.inscrire.executer(valider(Identifiants, req.body));
+    const u = await cas.inscrire.executer(valider(SchemaInscription, req.body));
     return reply.code(201).send({ id: u.id, email: u.email.valeur, role: u.role });
   });
 
