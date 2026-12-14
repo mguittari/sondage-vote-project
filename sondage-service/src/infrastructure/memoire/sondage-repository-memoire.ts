@@ -1,4 +1,4 @@
-import type { SondageRepository } from "../../application/ports";
+import type { PositionCurseurSondage, SondageRepository } from "../../application/ports";
 import { PeriodeSondage } from "../../domain/PeriodeSondage";
 import { Sondage } from "../../domain/sondage";
 
@@ -10,9 +10,18 @@ export class SondageRepositoryMemoire implements SondageRepository {
     return sondage ? copier(sondage) : null;
   }
 
-  async listerParAssociation(associationId: string): Promise<Sondage[]> {
+  async listerParAssociation(associationId: string, après: PositionCurseurSondage | undefined, limite: number): Promise<Sondage[]> {
     return [...this.sondages.values()]
       .filter(sondage => sondage.associationId === associationId)
+      .sort((a, b) => {
+        const différenceDate = b.periode.dateDebut.getTime() - a.periode.dateDebut.getTime();
+        if (différenceDate !== 0) return différenceDate;
+        return a.id > b.id ? -1 : a.id < b.id ? 1 : 0;
+      })
+      .filter(sondage => après === undefined ||
+        sondage.periode.dateDebut.getTime() < après.debut.getTime() ||
+        (sondage.periode.dateDebut.getTime() === après.debut.getTime() && sondage.id < après.id))
+      .slice(0, limite)
       .map(copier);
   }
 

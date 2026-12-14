@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS sondages (
   CHECK (debut < fin)
 );
 
+CREATE INDEX IF NOT EXISTS sondages_association_debut_id_idx
+  ON sondages (association_id, debut DESC, id DESC);
+
 CREATE TABLE IF NOT EXISTS sondage_options (
   sondage_id UUID         NOT NULL REFERENCES sondages(id) ON DELETE CASCADE,
   rang       INTEGER      NOT NULL,
