@@ -10,6 +10,12 @@ export class SondageRepositoryMemoire implements SondageRepository {
     return sondage ? copier(sondage) : null;
   }
 
+  async listerParAssociation(associationId: string): Promise<Sondage[]> {
+    return [...this.sondages.values()]
+      .filter(sondage => sondage.associationId === associationId)
+      .map(copier);
+  }
+
   async enregistrer(sondage: Sondage): Promise<void> {
     this.sondages.set(sondage.id, copier(sondage));
   }

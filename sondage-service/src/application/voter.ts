@@ -1,11 +1,8 @@
 import type { Vote } from "../domain/sondage";
-import { ErreurApplication } from "./erreurs";
+import { ErreurApplication, SondageIntrouvable } from "./erreurs";
 import type { GenerateurId, Horloge, MembreRepository, SondageRepository } from "./ports";
 
-export class SondageIntrouvable extends ErreurApplication {
-  readonly code = "sondage-introuvable";
-  constructor() { super("Sondage introuvable"); }
-}
+export { SondageIntrouvable };
 
 export class MembreRequis extends ErreurApplication {
   readonly code = "membre-requis";

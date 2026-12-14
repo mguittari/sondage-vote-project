@@ -137,6 +137,7 @@ paths:
               schema: { $ref: "#/components/schemas/Vote" }
         "400": { $ref: "#/components/responses/Probleme" }
         "404": { $ref: "#/components/responses/Probleme" }
+        "403": { $ref: "#/components/responses/Probleme" }
         "409": { $ref: "#/components/responses/Probleme" }
         "422": { $ref: "#/components/responses/Probleme" }
 components:
