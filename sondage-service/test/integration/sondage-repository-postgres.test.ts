@@ -28,6 +28,18 @@ function unSondage(): Sondage {
   });
 }
 
+function unSondageQuiCommence(debut: string, associationId = "association-1"): Sondage {
+  return Sondage.creer({
+    id: randomUUID(),
+    question: `Sondage du ${debut}`,
+    options: ["Oui", "Non"],
+    mode: "unique",
+    periode: new PeriodeSondage(new Date(debut), new Date("2027-01-01T00:00:00Z")),
+    associationId,
+    createurId: "createur-1",
+  });
+}
+
 beforeEach(async () => {
   await pool.query("TRUNCATE sondages CASCADE");
 });
@@ -113,5 +125,22 @@ describe("SondageRepositoryPostgres", () => {
 
     const charge = await repository.trouverParId(sondage.id);
     expect(charge!.votes).toHaveLength(1);
+  });
+
+  it("liste les sondages d'une association, par début puis id décroissants", async () => {
+    const ancien = unSondageQuiCommence("2026-11-01T00:00:00Z");
+    const recentA = unSondageQuiCommence("2026-12-01T00:00:00Z");
+    const recentB = unSondageQuiCommence("2026-12-01T00:00:00Z");
+    const autreAssociation = unSondageQuiCommence("2026-12-15T00:00:00Z", "association-2");
+    for (const s of [ancien, recentA, autreAssociation, recentB]) await repository.enregistrer(s);
+
+    const liste = await repository.listerParAssociation("association-1");
+
+    const [premierRecent, secondRecent] = [recentA.id, recentB.id].sort().reverse();
+    expect(liste.map((s) => s.id)).toEqual([premierRecent, secondRecent, ancien.id]);
+  });
+
+  it("renvoie une liste vide pour une association sans sondage", async () => {
+    expect(await repository.listerParAssociation("association-inconnue")).toEqual([]);
   });
 });

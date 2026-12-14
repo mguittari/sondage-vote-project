@@ -1,35 +1,53 @@
-import { randomUUID } from "node:crypto";
+
+import pg from "pg";
+import type { AssociationRepository, MembreRepository } from "./application/ports";
 import { CreerSondage } from "./application/creer-sondage";
 import { ConsulterSondage } from "./application/consulter-sondage";
 import { ListerSondages } from "./application/lister-sondages";
 import { ConsulterResultatsSondage } from "./application/consulter-resultats-sondage";
 import { Voter } from "./application/voter";
 import { construireApp } from "./infrastructure/http/app";
-import { SondageRepositoryMemoire } from "./infrastructure/memoire/sondage-repository-memoire";
+import { SondageRepositoryPostgres } from "./infrastructure/postgres/sondage-repository-postgres";
+import { GenerateurUuid } from "./infrastructure/systeme/generateur-uuid";
+import { HorlogeSysteme } from "./infrastructure/systeme/horloge-systeme";
 
-const associations = {
-  existe: async (_id: string) => true,
-};
 
-const sondages = new SondageRepositoryMemoire();
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("La variable d'environnement DATABASE_URL est obligatoire");
+}
+const port = Number(process.env.PORT ?? 3000);
 
-const creerSondage = new CreerSondage(
-  associations,
-  sondages,
-  { nouveau: () => randomUUID() },
-);
+const pool = new pg.Pool({ connectionString: databaseUrl });
+
+
+const sondages = new SondageRepositoryPostgres(pool);
+const ids = new GenerateurUuid();
+const horloge = new HorlogeSysteme();
+
+
+const associations: AssociationRepository = { existe: async () => true };
+const membres: MembreRepository = { appartientA: async () => true };
+
+
+const creerSondage = new CreerSondage(associations, sondages, ids);
 const consulterSondage = new ConsulterSondage(sondages);
 const listerSondages = new ListerSondages(sondages);
 const consulterResultats = new ConsulterResultatsSondage(sondages);
-const voter = new Voter(
-  sondages,
-  { appartientA: async (_associationId, _utilisateurId) => true },
-  { nouveau: () => randomUUID() },
-  { maintenant: () => new Date() },
-);
+const voter = new Voter(sondages, membres, ids, horloge);
 
-// Composition root : le seul endroit qui crée les implémentations concrètes (pool PostgreSQL,
-// client Redis, adapters) et les injecte dans les cas d'usage, puis dans l'adapter HTTP.
+
 const app = await construireApp(creerSondage, consulterSondage, listerSondages, consulterResultats, voter);
 
-await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 3000) });
+
+app.addHook("onClose", async () => {
+  await pool.end();
+});
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    app.log.info(`${signal} reçu, arrêt du service`);
+    void app.close();
+  });
+}
+
+await app.listen({ host: "0.0.0.0", port });

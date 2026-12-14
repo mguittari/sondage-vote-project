@@ -66,6 +66,18 @@ export class SondageRepositoryPostgres implements SondageRepository {
         return sondage;
     }
 
+    // Ordre de l'ADR 0001 : debut puis id décroissants (id départage les dates égales).
+    async listerParAssociation(associationId: string): Promise<Sondage[]> {
+        const { rows } = await this.pool.query<{ id: string }>(
+            `SELECT id FROM sondages
+              WHERE association_id = $1
+              ORDER BY debut DESC, id DESC`,
+            [associationId],
+        );
+        const sondages = await Promise.all(rows.map((l) => this.trouverParId(l.id)));
+        return sondages.filter((s): s is Sondage => s !== null);
+    }
+
     async enregistrer(sondage: Sondage): Promise<void> {
         const client = await this.pool.connect();
         try {
