@@ -71,6 +71,13 @@ paths:
       description: |
         Pagination par curseur, triée par début de période puis `id` décroissants.
         Passer `prochainCurseur` dans `curseur` pour obtenir la page suivante.
+        - name: limite
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: curseur
+          in: query
+          description: Jeton opaque renvoyé dans prochainCurseur.
+          schema: { type: string }
       responses:
         "200":
           description: Page de sondages
@@ -143,6 +150,7 @@ paths:
               schema: { $ref: "#/components/schemas/Vote" }
         "400": { $ref: "#/components/responses/Probleme" }
         "404": { $ref: "#/components/responses/Probleme" }
+        "403": { $ref: "#/components/responses/Probleme" }
         "409": { $ref: "#/components/responses/Probleme" }
         "422": { $ref: "#/components/responses/Probleme" }
 components:
