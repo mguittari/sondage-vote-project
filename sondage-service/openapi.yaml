@@ -64,13 +64,13 @@ paths:
         - name: associationId
           in: query
           required: true
+          description: Identifiant de l'association dont on liste les sondages
           schema: { type: string }
-        - name: limite
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-        - name: curseur
-          in: query
-          schema: { type: string }
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Curseur"
+      description: |
+        Pagination par curseur, triée par début de période puis `id` décroissants.
+        Passer `prochainCurseur` dans `curseur` pour obtenir la page suivante.
       responses:
         "200":
           description: Page de sondages
@@ -78,13 +78,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [sondages]
+                required: [sondages, prochainCurseur]
                 properties:
                   sondages:
                     type: array
+                    maxItems: 100
                     items: { $ref: "#/components/schemas/Sondage" }
-                  prochainCurseur: { type: [string, "null"] }
-        "400": { $ref: "#/components/responses/Probleme" }
+                  prochainCurseur:
+                    $ref: "#/components/schemas/ProchainCurseur"
+        "400":
+          description: Paramètre manquant ou invalide
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Probleme" }
   /sondages/{id}:
     get:
       tags: [sondages]
@@ -151,6 +157,18 @@ components:
       in: path
       required: true
       schema: { type: string }
+    Limite:
+      name: limite
+      in: query
+      required: false
+      description: Taille maximale de la page
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Curseur:
+      name: curseur
+      in: query
+      required: false
+      description: Jeton opaque reçu dans `prochainCurseur` ; absent pour la première page
+      schema: { type: string, minLength: 1 }
   responses:
     Probleme:
       description: Erreur au format Problem Details
@@ -158,6 +176,9 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Probleme" }
   schemas:
+    ProchainCurseur:
+      type: [string, "null"]
+      description: Curseur de la page suivante, `null` si c'est la dernière
     PeriodeSondage:
       type: object
       required: [debut, fin]
