@@ -100,7 +100,8 @@ export class SondageRepositoryPostgres implements SondageRepository {
      ON CONFLICT (id) DO NOTHING`,
                     [vote.id, sondage.id, vote.votantId, vote.le],
                 );
-                if (r.rowCount === 0) continue;               // ce vote était déjà en base
+                if (r.rowCount === 0) continue;               
+                // ce vote était déjà en base
                 for (const [rang, libelle] of vote.options.entries()) {
                     await client.query(
                         "INSERT INTO vote_choix (vote_id, rang, libelle) VALUES ($1, $2, $3)",
