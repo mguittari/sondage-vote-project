@@ -114,14 +114,35 @@ paths:
       tags: [sondages]
       operationId: consulterResultatsSondage
       summary: Consulter les résultats d'un sondage
+      description: |
+        Réponse revalidable : le client renvoie l'ETag reçu dans `If-None-Match` ; tant que les
+        résultats n'ont pas changé (aucun vote, aucune clôture), le serveur répond `304` sans corps.
       parameters:
         - $ref: "#/components/parameters/SondageId"
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETag(s) d'une réponse précédente
+          schema: { type: string }
       responses:
         "200":
           description: Résultats du sondage
+          headers:
+            ETag:
+              description: Calculé à partir de la représentation ; change dès que les résultats changent
+              schema: { type: string }
+            Cache-Control:
+              description: "`no-cache` : copie réutilisable, mais à revalider à chaque fois"
+              schema: { type: string, const: no-cache }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ResultatsSondage" }
+        "304":
+          description: Résultats inchangés depuis l'ETag fourni ; pas de corps
+          headers:
+            ETag:
+              description: ETag courant, identique à celui envoyé
+              schema: { type: string }
         "400": { $ref: "#/components/responses/EntreeInvalide" }
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "404": { $ref: "#/components/responses/Introuvable" }
