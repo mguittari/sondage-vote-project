@@ -1,3 +1,4 @@
+import { CodecCurseurSondageBase64 } from "../../src/infrastructure/systeme/codec-curseur-sondage-base64";
 import { describe, expect, it } from "vitest";
 import { ConsulterResultatsSondage } from "../../src/application/consulter-resultats-sondage";
 import { ConsulterSondage } from "../../src/application/consulter-sondage";
@@ -41,7 +42,7 @@ async function contexte(avecVote = false) {
     { nouveau: () => idSondageCree },
   );
   const consulterSondage = new ConsulterSondage(sondages);
-  const listerSondages = new ListerSondages(sondages);
+  const listerSondages = new ListerSondages(sondages, new CodecCurseurSondageBase64());
   const consulterResultats = new ConsulterResultatsSondage(sondages);
   const voter = new Voter(
     sondages,
@@ -57,10 +58,68 @@ async function contexte(avecVote = false) {
     consulterResultats,
     voter,
   );
-  return { app };
+  return { app, sondages };
 }
 
 describe("routes HTTP des sondages", () => {
+  it("GET /sondages permet de reprendre la pagination avec un curseur existant", async () => {
+    const { app, sondages } = await contexte();
+    const premier = sondageDeTest();
+    await sondages.enregistrer(Sondage.creer({
+      id: idSondageCree,
+      question: premier.question,
+      options: [...premier.options],
+      mode: premier.mode,
+      periode: premier.periode,
+      associationId: premier.associationId,
+      createurId: premier.createurId,
+    }));
+    try {
+      const premierePage = await app.inject({
+        method: "GET",
+        url: "/sondages?associationId=association-1&limite=1",
+      });
+      expect(premierePage.statusCode).toBe(200);
+      const page = premierePage.json();
+      expect(page.sondages).toHaveLength(1);
+      const curseurExistant = Buffer.from(JSON.stringify({
+        debut: page.sondages[0].periode.debut,
+        id: page.sondages[0].id,
+      })).toString("base64url");
+      expect(page.prochainCurseur).toBe(curseurExistant);
+
+      const suite = await app.inject({
+        method: "GET",
+        url: `/sondages?associationId=association-1&limite=1&curseur=${curseurExistant}`,
+      });
+      expect(suite.statusCode).toBe(200);
+      expect(suite.json().sondages).toHaveLength(1);
+      expect(suite.json().sondages[0].id).not.toBe(page.sondages[0].id);
+      expect(suite.json().prochainCurseur).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    "!invalide",
+    "e30",
+    Buffer.from(JSON.stringify({ debut: "invalide", id: idSondage })).toString("base64url"),
+    Buffer.from(JSON.stringify({ debut: maintenant.toISOString(), id: "invalide" })).toString("base64url"),
+  ])("GET /sondages rejette le curseur invalide %s", async curseur => {
+    const { app } = await contexte();
+    try {
+      const reponse = await app.inject({
+        method: "GET",
+        url: `/sondages?associationId=association-1&curseur=${encodeURIComponent(curseur)}`,
+      });
+      expect(reponse.statusCode).toBe(400);
+      expect(reponse.json().detail).toBe("Le paramètre curseur est invalide");
+    } finally {
+      await app.close();
+    }
+  });
+
   it("POST /sondages crée un sondage et renvoie sa représentation JSON", async () => {
     const { app } = await contexte();
     const reponse = await app.inject({
