@@ -126,6 +126,20 @@ paths:
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "404": { $ref: "#/components/responses/Introuvable" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
+  /sondages/{id}/cloture:
+    post:
+      tags: [sondages]
+      operationId: cloturerSondage
+      summary: Clôturer un sondage (créateur uniquement)
+      parameters:
+        - $ref: "#/components/parameters/SondageId"
+      responses:
+        "204": { description: Sondage clôturé et événement publié }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/NonAutorise" }
+        "404": { $ref: "#/components/responses/Introuvable" }
+        "409": { $ref: "#/components/responses/Conflit" }
+        "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/votes:
     post:
       tags: [votes]

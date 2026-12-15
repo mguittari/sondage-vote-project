@@ -11,11 +11,13 @@ import {
   OptionsInsuffisantes,
   QuestionVide,
   SondageHorsPeriode,
+  SondageDejaClos,
 } from "../../domain/sondage";
 import { ConflitDEcriture, SondageIntrouvable } from "../../application/erreurs";
 import { AssociationIntrouvable } from "../../application/creer-sondage";
 import { RequeteSondagesInvalide } from "../../application/lister-sondages";
 import { MembreRequis } from "../../application/voter";
+import { CreateurRequis } from "../../application/cloturer-sondage";
 import { EntreeInvalide } from "./schemas";
 
 // Problem Details (RFC 9457) : le client réagit au `type`, stable, construit depuis le `code`.
@@ -35,6 +37,8 @@ type ClasseErreur = abstract new (...args: never[]) => ErreurDomaine;
 // LA table de correspondance : seul endroit du service où une erreur devient un statut HTTP.
 // Le domaine et l'application ne connaissent pas HTTP ; c'est l'adapter qui traduit.
 export const CORRESPONDANCES = new Map<ClasseErreur, { status: number; title: string }>([
+  [CreateurRequis, { status: 403, title: "Créateur requis" }],
+  [SondageDejaClos, { status: 409, title: "Sondage déjà clos" }],
   // 400 : la requête est lisible mais un paramètre a une forme invalide
   [RequeteSondagesInvalide, { status: 400, title: "Requête de sondages invalide" }],
   // 404 : la ressource désignée par l'URL n'existe pas

@@ -51,5 +51,16 @@ services:
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_started }
 
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    environment:
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672/%2F
+      TAUX_ECHEC: ${TAUX_ECHEC:-0.3}
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+    restart: unless-stopped
+
 volumes:
   pgdata:

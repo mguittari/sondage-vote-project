@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { CreerSondage } from "../../application/creer-sondage";
 import { ConsulterSondage } from "../../application/consulter-sondage";
 import { ListerSondages } from "../../application/lister-sondages";
+import { CloturerSondage } from "../../application/cloturer-sondage";
 import { ConsulterResultatsSondage } from "../../application/consulter-resultats-sondage";
 import { MembreRequis, Voter } from "../../application/voter";
 import { RoleInsuffisant, type Demandeur } from "../../application/demandeur";
@@ -55,6 +56,7 @@ export async function construireApp(
   listerSondages: Pick<ListerSondages, "executer">,
   consulterResultats: Pick<ConsulterResultatsSondage, "executer">,
   voter: Pick<Voter, "executer">,
+  cloturerSondage?: Pick<CloturerSondage, "executer">,
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
 
@@ -111,6 +113,13 @@ export async function construireApp(
       const { id } = valider(SchemaParametresSondage, request.params);
       const sondage = await consulterSondage.executer(id);
       return reply.status(200).send(representer(sondage));
+    });
+
+    protege.post("/sondages/:id/cloture", async (request, reply) => {
+      if (!cloturerSondage) throw new Error("Clôture des sondages non configurée");
+      const { id } = valider(SchemaParametresSondage, request.params);
+      await cloturerSondage.executer(id, request.demandeur);
+      return reply.code(204).send();
     });
 
     protege.get("/sondages/:id/resultats", async (request, reply) => {

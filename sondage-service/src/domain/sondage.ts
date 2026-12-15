@@ -27,6 +27,11 @@ export class DejaVote extends ErreurDomaine {
     constructor (sondageId:string, votantId:string) {super(`${votantId} a déjà voté au sondage ${sondageId}`)}
 }
 
+export class SondageDejaClos extends ErreurDomaine {
+    readonly code = "sondage-deja-clos";
+    constructor() { super("Le sondage a déjà été clôturé"); }
+}
+
 export class BulletinVide extends ErreurDomaine {
     readonly code = "bulletin-vide";
     constructor() { super("Un vote doit contenir au moins une option"); }
@@ -64,9 +69,10 @@ export interface SondageProps {
     associationId: string;
     createurId: string;
     votes: Vote[];
+    clotureLe?: Date | null;
    }
 
-export type NouveauSondage = Omit<SondageProps, "votes"> & {id : string};
+export type NouveauSondage = Omit<SondageProps, "votes" | "clotureLe"> & {id : string};
 
 export class Sondage {
     private constructor (readonly id:string, private props:SondageProps) {}
@@ -78,12 +84,12 @@ export class Sondage {
         const doublon = trouverDoublon(donnees.options);
        if (doublon !== undefined) throw new OptionsEnDouble(doublon);
       const { id, ...reste } = donnees;
-       return new Sondage(id, { ...reste, options: [...donnees.options], votes: [] });
+       return new Sondage(id, { ...reste, options: [...donnees.options], votes: [], clotureLe: null });
      }
 
 
     static restaurer(id: string, props: SondageProps): Sondage {
-        return new Sondage(id, { ...props, options: [...props.options], votes: [...props.votes] });
+        return new Sondage(id, { ...props, options: [...props.options], votes: [...props.votes], clotureLe: props.clotureLe ? new Date(props.clotureLe) : null });
     }
  
      get question(): string { return this.props.question; }
@@ -93,9 +99,17 @@ export class Sondage {
      get createurId(): string { return this.props.createurId; }
      get options(): readonly string[] { return [...this.props.options]; }
      get votes(): readonly Vote[] { return [...this.props.votes]; }
+     get clotureLe(): Date | null {
+       return this.props.clotureLe ? new Date(this.props.clotureLe) : null;
+     }
+
+     cloturer(maintenant: Date): void {
+       if (this.props.clotureLe) throw new SondageDejaClos();
+       this.props.clotureLe = new Date(maintenant);
+     }
  
      voter(voteId: string, votantId: string, choix: string[], maintenant: Date): Vote {
-       if (!this.props.periode.contient(maintenant)) {
+       if (this.props.clotureLe || !this.props.periode.contient(maintenant)) {
          throw new SondageHorsPeriode(this.id);
        }
        if (this.props.votes.some((v) => v.votantId === votantId)) {

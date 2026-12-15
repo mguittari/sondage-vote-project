@@ -1,4 +1,6 @@
 import { CodecCurseurSondageBase64 } from "../../src/infrastructure/systeme/codec-curseur-sondage-base64";
+import { CloturerSondage } from "../../src/application/cloturer-sondage";
+import { PublieurEvenementsMemoire } from "../../src/infrastructure/memoire/publieur-evenements-memoire";
 import { describe, expect, it } from "vitest";
 import { ConsulterResultatsSondage } from "../../src/application/consulter-resultats-sondage";
 import { ConsulterSondage } from "../../src/application/consulter-sondage";
@@ -51,6 +53,8 @@ async function contexte(avecVote = false) {
     { nouveau: () => idVote },
     { maintenant: () => maintenant },
   );
+  const cloturerSondage = new CloturerSondage(sondages, new PublieurEvenementsMemoire(),
+    { nouveau: () => "44444444-4444-4444-8444-444444444444" }, { maintenant: () => maintenant });
 
   const app = await construireApp(
     creerSondage,
@@ -59,6 +63,7 @@ async function contexte(avecVote = false) {
     listerSondages,
     consulterResultats,
     voter,
+    cloturerSondage,
   );
   return { app, sondages, headers: bearer(await jeton({ sub: "membre-1" })) };
 }
