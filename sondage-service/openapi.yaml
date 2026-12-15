@@ -54,8 +54,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Sondage" }
-        "400": { $ref: "#/components/responses/Probleme" }
-        "422": { $ref: "#/components/responses/Probleme" }
+        "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "422": { $ref: "#/components/responses/RegleMetier" }
+        "500": { $ref: "#/components/responses/ErreurInterne" }
     get:
       tags: [sondages]
       operationId: listerSondages
@@ -71,13 +72,6 @@ paths:
       description: |
         Pagination par curseur, triée par début de période puis `id` décroissants.
         Passer `prochainCurseur` dans `curseur` pour obtenir la page suivante.
-        - name: limite
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-        - name: curseur
-          in: query
-          description: Jeton opaque renvoyé dans prochainCurseur.
-          schema: { type: string }
       responses:
         "200":
           description: Page de sondages
@@ -93,11 +87,8 @@ paths:
                     items: { $ref: "#/components/schemas/Sondage" }
                   prochainCurseur:
                     $ref: "#/components/schemas/ProchainCurseur"
-        "400":
-          description: Paramètre manquant ou invalide
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Probleme" }
+        "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}:
     get:
       tags: [sondages]
@@ -111,7 +102,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Sondage" }
-        "404": { $ref: "#/components/responses/Probleme" }
+        "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "404": { $ref: "#/components/responses/Introuvable" }
+        "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/resultats:
     get:
       tags: [sondages]
@@ -125,7 +118,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ResultatsSondage" }
-        "404": { $ref: "#/components/responses/Probleme" }
+        "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "404": { $ref: "#/components/responses/Introuvable" }
+        "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/votes:
     post:
       tags: [votes]
@@ -148,11 +143,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Vote" }
-        "400": { $ref: "#/components/responses/Probleme" }
-        "404": { $ref: "#/components/responses/Probleme" }
-        "403": { $ref: "#/components/responses/Probleme" }
-        "409": { $ref: "#/components/responses/Probleme" }
-        "422": { $ref: "#/components/responses/Probleme" }
+        "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "404": { $ref: "#/components/responses/Introuvable" }
+        "409": { $ref: "#/components/responses/Conflit" }
+        "422": { $ref: "#/components/responses/RegleMetier" }
+        "500": { $ref: "#/components/responses/ErreurInterne" }
 components:
   securitySchemes:
     BearerAuth:
@@ -177,12 +172,72 @@ components:
       required: false
       description: Jeton opaque reçu dans `prochainCurseur` ; absent pour la première page
       schema: { type: string, minLength: 1, maxLength: 2048 }
+  # Réponses d'erreur réutilisables, toutes au format Problem Details (RFC 9457).
+  # Le client réagit au `type` : https://exemple.fr/problemes/<code>.
   responses:
-    Probleme:
-      description: Erreur au format Problem Details
+    EntreeInvalide:
+      description: |
+        Forme de la requête invalide : champ manquant, mal typé, inconnu ou hors bornes
+        (`entree-invalide`, détail par champ dans `erreurs`), ou JSON illisible (`requete-invalide`).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Probleme" }
+          example:
+            type: https://exemple.fr/problemes/entree-invalide
+            title: Entrée invalide
+            status: 400
+            detail: Un ou plusieurs champs ne respectent pas le contrat
+            instance: /sondages
+            erreurs:
+              - { champ: question, message: "Too small: expected string to have >=1 characters" }
+    Introuvable:
+      description: Le sondage désigné par l'URL n'existe pas (`sondage-introuvable`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Probleme" }
+          example:
+            type: https://exemple.fr/problemes/sondage-introuvable
+            title: Sondage introuvable
+            status: 404
+            detail: Sondage introuvable
+            instance: /sondages/99999999-9999-4999-8999-999999999999
+    Conflit:
+      description: |
+        Demande valable que l'état actuel du sondage empêche : vote déjà enregistré
+        (`deja-vote`), sondage fermé (`sondage-hors-periode`), écriture concurrente (`conflit-ecriture`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Probleme" }
+          example:
+            type: https://exemple.fr/problemes/deja-vote
+            title: Vote déjà enregistré
+            status: 409
+            detail: membre-1 a déjà voté au sondage 11111111-1111-4111-8111-111111111111
+            instance: /sondages/11111111-1111-4111-8111-111111111111/votes
+    RegleMetier:
+      description: |
+        Requête bien formée qui enfreint une règle métier (`question-vide`, `options-insuffisantes`,
+        `options-en-double`, `periode-invalide`, `association-introuvable`, `membre-requis`,
+        `bulletin-vide`, `option-inconnue`, `choix-en-double`, `choix-unique-depasse`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Probleme" }
+          example:
+            type: https://exemple.fr/problemes/option-inconnue
+            title: Option inconnue
+            status: 422
+            detail: L'option « Marseille » n'existe pas dans ce sondage
+            instance: /sondages/11111111-1111-4111-8111-111111111111/votes
+    ErreurInterne:
+      description: Erreur inattendue, journalisée côté serveur ; aucun détail interne n'est renvoyé.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Probleme" }
+          example:
+            type: https://exemple.fr/problemes/erreur-interne
+            title: Erreur interne
+            status: 500
+            instance: /sondages/11111111-1111-4111-8111-111111111111
   schemas:
     ProchainCurseur:
       type: [string, "null"]
@@ -263,15 +318,17 @@ components:
         le: { type: string, format: date-time }
     Probleme:
       type: object
-      required: [type, title, status]
+      description: Problem Details (RFC 9457)
+      required: [type, title, status, instance]
       properties:
-        type: { type: string, format: uri }
-        title: { type: string }
-        status: { type: integer }
-        detail: { type: string }
-        instance: { type: string }
+        type: { type: string, format: uri, description: "Identifiant stable du problème, construit depuis son code" }
+        title: { type: string, description: Résumé fixe pour un même `type` }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, description: Explication propre à cette occurrence }
+        instance: { type: string, format: uri-reference, description: URL de la requête en erreur }
         erreurs:
           type: array
+          description: Détail par champ, présent seulement pour `entree-invalide`
           items:
             type: object
             additionalProperties: false
