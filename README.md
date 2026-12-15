@@ -105,3 +105,27 @@ Les tests d'intégration du service sondage nécessitent PostgreSQL :
 ```bash
 docker compose up -d postgres
 ```
+
+## Mesures de performance (TP-06)
+
+Lecture fréquente mesurée : `GET /sondages/{id}/resultats` (résultats d'un sondage de 20 votes),
+avec un jeton admin valide.
+
+**Conditions** : Intel Core i5-1135G7 (4 cœurs / 8 threads), 16 Go de RAM, Windows 11, Docker 29.9.3
+(toute la stack sur le même poste que l'injecteur de charge), Node.js 22.23.5, autocannon 9.0.0 ;
+20 connexions simultanées pendant 10 s.
+
+**Commande** (depuis la racine du dépôt, stack lancée par `docker compose up -d --build`) :
+
+```bash
+bash scripts/mesurer-resultats.sh        # 20 connexions, 10 s par défaut
+# PowerShell : & "C:\Program Files\Git\bin\bash.exe" scripts/mesurer-resultats.sh
+```
+
+Le script inscrit un admin et 20 membres, crée un sondage, fait voter les membres
+(`scripts/preparer-mesure.sh`), puis lance
+`npx autocannon -c 20 -d 10 -H "Authorization=Bearer <jeton>" http://localhost:3000/sondages/<id>/resultats`.
+
+| Scénario | Débit moyen | Latence p50 | Latence p99 | Réponses | Part de 304 | Part de 429 |
+|---|---|---|---|---|---|---|
+| Référence, sans cache ni limiteur (2026-12-15) | 1 369 req/s (~13 700 requêtes) | 13 ms | 26 ms | 100 % 200 | 0 % | 0 % |
