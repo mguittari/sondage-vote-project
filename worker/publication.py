@@ -9,6 +9,13 @@ class PublicationJournal:
                      json.dumps(resultats, ensure_ascii=False))
 
 
+class NotificationJournal:
+    def notifier(self, evenement_id: str, association_id: str, sondage_id: str, question: str) -> None:
+        logging.info(
+            "membres_notifies evenement=%s association=%s sondage=%s question=%s",
+            evenement_id, association_id, sondage_id, question)
+
+
 class PublicationAvecPannes:
     def __init__(self, publication, taux: float, aleatoire=random.random):
         if not 0 <= taux <= 1:

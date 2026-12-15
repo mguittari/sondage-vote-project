@@ -159,3 +159,52 @@ Attention : les tests d'intégration font un `TRUNCATE` ; utiliser une base déd
 Limite actuelle : si la publication échoue après l'enregistrement, le sondage reste clos et
 l'événement peut manquer. Une outbox permettra d'enregistrer la clôture et l'événement dans
 la même transaction, puis de réessayer la publication indépendamment (suite du TP).
+
+## TP-05 – Partie D : idempotence du worker
+
+Le worker conserve les identifiants des événements terminés dans la table PostgreSQL
+`evenements_traites`. Le cas d'usage consulte ce registre avant de calculer et de publier les
+résultats ; il n'y inscrit l'identifiant qu'après une publication réussie. Un événement reçu
+deux fois est donc ignoré après le premier succès, tandis qu'un échec de publication reste
+rejouable. Le worker crée la table au démarrage si le volume PostgreSQL existait déjà. Ses
+tests unitaires se lancent avec `python -m unittest discover -s worker` après installation de
+`worker/requirements.txt`, ou dans l'image Docker du worker.
+
+Si RabbitMQ devient indisponible entre l'enregistrement de la clôture et la publication de
+`SondageClos`, la base garde le sondage clos sans que le worker reçoive l'événement. Une outbox
+enregistrerait la clôture et l'événement dans la même transaction PostgreSQL ; un processus
+distinct publierait ensuite les événements en attente avec des reprises. Le registre traite
+les doublons à la réception, mais une panne après la ligne de journal et avant l'inscription
+au registre peut encore reproduire cette ligne : le journal n'est pas transactionnel avec la
+base.
+
+## TP-05 – Partie E : second événement
+
+La création réussie d'un sondage publie SondagePublie après son enregistrement. Son contrat
+est dans contrats/evenements/sondage-publie.schema.json et son transport dans
+sondage-publie.transport.json. Il utilise le même échange topic que SondageClos, avec
+la clé sondage.publie.v1 et la file distincte sondages.notifications.v1. Le worker
+valide le contrat de chaque file, simule la notification des membres de l'association dans
+les logs et utilise le registre de la partie D pour éviter une seconde notification lors
+d'un rejeu. Les files de retry et de rejet sont propres à ce consommateur.
+
+Extrait observé le 15/12/2026 avec deux événements de démonstration publiés dans RabbitMQ
+(commande : docker compose logs worker) :
+
+    worker à l'écoute sur sondages.resultats.v1
+    worker à l'écoute sur sondages.notifications.v1
+    membres_notifies evenement=271ff34a-5dbe-4518-a794-24648cca234b association=association-test sondage=f734062e-dd3f-4a42-85ef-fa4842f687e4 question=Verification TP05 E
+    echec evenement=be0c435f-e018-42b8-8e9a-8accafc0a9ca tentative=1 : Panne simulée de publication des résultats
+    evenement=be0c435f-e018-42b8-8e9a-8accafc0a9ca destination=sondages.resultats.v1.retry.1
+    echec evenement=be0c435f-e018-42b8-8e9a-8accafc0a9ca tentative=2 : Panne simulée de publication des résultats
+    evenement=be0c435f-e018-42b8-8e9a-8accafc0a9ca destination=sondages.resultats.v1.retry.2
+    resultats_publies evenement=be0c435f-e018-42b8-8e9a-8accafc0a9ca resultats={"sondageId": "f734062e-dd3f-4a42-85ef-fa4842f687e4", "associationId": "association-test", "nombreVotes": 1, "options": [{"option": "Oui", "nombreChoix": 1}, {"option": "Non", "nombreChoix": 0}]}
+
+Avec TAUX_ECHEC=1, un autre événement de démonstration a échoué cinq fois aux instants
+14:07:46, 14:07:47, 14:07:49, 14:07:53 et 14:08:01 (logs du conteneur), puis le worker a
+journalisé :
+
+    evenement=4aa3e52a-f9d8-4c42-8535-1845366e003f destination=sondages.resultats.v1.rejet
+
+La file de rejet contenait alors cinq messages de démonstration, dont celui-ci. Le worker a
+ensuite été redémarré avec le taux normal de 0.3.

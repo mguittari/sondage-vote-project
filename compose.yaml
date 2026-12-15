@@ -57,9 +57,11 @@ services:
       dockerfile: worker/Dockerfile
     environment:
       AMQP_URL: amqp://guest:guest@rabbitmq:5672/%2F
+      DATABASE_URL: postgres://app:app@postgres:5432/sondage
       TAUX_ECHEC: ${TAUX_ECHEC:-0.3}
     depends_on:
       rabbitmq: { condition: service_healthy }
+      postgres: { condition: service_healthy }
     restart: unless-stopped
 
 volumes:
