@@ -1,5 +1,46 @@
 # Sondages pour associations
 
+Projet de sondages pour associations étudiantes, construit au fil des TP d'architecture propre.
+Un administrateur crée un sondage, un utilisateur authentifié vote pendant sa période d'ouverture,
+et le créateur ou un administrateur peut le clôturer. La clôture déclenche un calcul de résultats
+dans un worker ; la création déclenche une notification simulée. Le code source et les contrats
+présents dans ce dépôt constituent l'état actuel du projet.
+
+## Travail réalisé
+
+| Étape | Réalisation | Où la retrouver |
+|---|---|---|
+| TP-01 — domaine et cas d'usage | Agrégat `Sondage`, objet valeur `PeriodeSondage`, modes de choix unique/multiple, vote unique par utilisateur, création et vote avec ports et doublures en mémoire | `sondage-service/src/domain`, `sondage-service/src/application`, `sondage-service/test/unit` |
+| TP-02 — persistance et HTTP | Schéma PostgreSQL, repository avec version pour détecter les écritures concurrentes, pagination par curseur, routes Fastify, contrats OpenAPI et tests d'intégration/HTTP | `sondage-service/db`, `sondage-service/src/infrastructure`, `docs/adr`, `sondage-service/openapi.yaml` |
+| TP-03 — erreurs | Validation des entrées avec Zod, inventaire des erreurs, traduction centralisée en Problem Details et tests de la matrice d'erreurs | `sondage-service/src/infrastructure/http`, `sondage-service/test/http` |
+| TP-04 — authentification | Inscription, connexion, JWT RS256, JWKS, refresh tokens opaques à rotation, déconnexion, contrôle du rôle admin et identité du votant issue du jeton | `auth-service`, `sondage-service/src/infrastructure/auth`, `TP-04_Bruno.yml` |
+| TP-05 — événements | Clôture et publication de `SondageClos`, worker de calcul avec reprises et file de rejet, registre d'idempotence, événement `SondagePublie` et notification simulée | `sondage-service/src/application/evenements`, `contrats/evenements`, `worker` |
+| TP-06 — mesure initiale | Mesure de référence de la lecture des résultats, avant ajout d'un cache ou d'un limiteur | `scripts/mesurer-resultats.sh`, section « Mesures de performance » |
+
+## Architecture et décisions
+
+Les services TypeScript séparent `domain` (invariants métier), `application` (cas d'usage et
+ports) et `infrastructure` (HTTP, PostgreSQL, cryptographie, RabbitMQ). `main.ts` assemble
+les adaptateurs. Les tests de dépendances entre couches sont exécutés par
+`npm run test:architecture`. Le worker Python sépare les cas d'usage de ses adaptateurs
+RabbitMQ, PostgreSQL et de journalisation.
+
+```text
+Client ──HTTP──> auth-service ──PostgreSQL──> base auth
+   │                 └── JWKS ──> sondage-service
+   └──JWT──> sondage-service ──PostgreSQL──> base sondage
+                    └──RabbitMQ──> worker ──PostgreSQL──> registre des événements traités
+                                      └── logs : résultats et notifications simulées
+```
+
+Le sondage ne conserve que `associationId` ; la vérification d'existence et d'appartenance
+relève des cas d'usage. La liste est paginée par curseur sur `(debut, id)` décroissant,
+avec un index correspondant. Les motivations et conséquences sont détaillées dans
+[`docs/adr/0001-pagination-par-curseur.md`](docs/adr/0001-pagination-par-curseur.md) et
+[`docs/adr/0002-association-par-identifiant.md`](docs/adr/0002-association-par-identifiant.md).
+Le contrat HTTP est dans les deux fichiers `openapi.yaml` ; les contrats d'événements JSON
+Schema et leurs paramètres de transport sont dans `contrats/evenements`.
+
 ## Référents
 
 - Enzo : `auth-service`
@@ -17,6 +58,26 @@ docker compose up --build
 - Arrêter : `docker compose down`
 - Authentification : http://localhost:3001/docs
 - Sondages : http://localhost:3000/docs
+- RabbitMQ : http://localhost:15672 (`guest` / `guest`, configuration locale de Compose)
+
+Au premier démarrage, `postgres/init.sh` crée les bases `auth` et `sondage` et applique
+leurs schémas. Le volume `pgdata` conserve les données entre deux démarrages. Pour une base
+créée avant l'ajout de la clôture, appliquer la migration indiquée plus bas.
+
+### Parcours de l'API
+
+1. Inscrire un compte via `POST /auth/inscription`, puis récupérer `jetonAcces` et
+   `refreshToken` via `POST /auth/connexion` sur le port 3001. Avec la configuration Compose,
+   `admin@exemple.fr` reçoit le rôle `admin` à l'inscription.
+2. Envoyer `Authorization: Bearer <jetonAcces>` aux routes du service sondage. Créer un
+   sondage avec `POST /sondages`, puis le consulter ou le lister sur le port 3000.
+3. Utiliser un autre compte pour `POST /sondages/{id}/votes`, puis consulter
+   `GET /sondages/{id}/resultats`. Clôturer avec `POST /sondages/{id}/cloture` ; les votes
+   suivants sont refusés.
+4. Consulter `docker compose logs worker` pour voir le calcul des résultats et les
+   notifications simulées. Les schémas de requête et de réponse sont dans les pages `/docs`.
+
+Le fichier `TP-04_Bruno.yml` fournit un scénario de vérification des jetons.
 
 ## Développement et vérification
 
@@ -27,6 +88,10 @@ cd auth-service # ou sondage-service
 npm ci
 npm run dev
 ```
+
+En dehors de Compose, définir les variables d'environnement nécessaires avant `npm run dev` :
+`DATABASE_URL` pour les deux services, `JWKS_URL` et `AMQP_URL` pour le service sondage.
+Les valeurs et dépendances utilisées dans Compose sont dans `compose.yaml`.
 
 Le service sondage persiste dans PostgreSQL (`SondageRepositoryPostgres`, schéma dans
 `sondage-service/db/schema.sql`, verrouillage optimiste par colonne `version`).
@@ -45,6 +110,10 @@ Contrat complet : `sondage-service/openapi.yaml`, servi sur http://localhost:300
 | `GET` | `/sondages/{id}` | Consulter un sondage | 200 | 400, 404, 500 |
 | `GET` | `/sondages/{id}/resultats` | Consulter les résultats | 200 | 400, 404, 500 |
 | `POST` | `/sondages/{id}/votes` | Voter | 201 + `Location` | 400, 404, 409, 422, 500 |
+| `POST` | `/sondages/{id}/cloture` | Clôturer le sondage | 200 | 400, 403, 404, 409, 500 |
+
+Les routes `/sondages…` exigent aussi un JWT valide (`401`). La création exige le rôle
+`admin` (`403`) ; le vote et la clôture appliquent leurs règles d'autorisation (`403`).
 
 Toute autre route répond `404` (`route-inconnue`). Toutes les erreurs sont au format Problem
 Details (RFC 9457), `Content-Type: application/problem+json`, avec un `type` stable de la forme
@@ -59,6 +128,7 @@ Details (RFC 9457), `Content-Type: application/problem+json`, avec un `type` sta
 | `GET /sondages/{id}` | `id` non UUID | Sondage | – | – |
 | `GET /sondages/{id}/resultats` | `id` non UUID | Sondage | – | – |
 | `POST /sondages/{id}/votes` | `id` non UUID ; JSON ou champ invalide ; texte trop long | Sondage | Votant non membre ; aucun choix ; option inconnue ; choix en double ; plusieurs choix en mode « unique » | Sondage fermé ; déjà voté ; écriture concurrente |
+| `POST /sondages/{id}/cloture` | `id` non UUID | Sondage | Demandeur ni créateur ni administrateur | Déjà clos ; écriture concurrente |
 
 `GET /sante` n'a ni entrée ni échec métier.
 
@@ -72,9 +142,11 @@ Details (RFC 9457), `Content-Type: application/problem+json`, avec un `type` sta
 | `jeton-invalide` (absent, invalide ou expiré) | 401 | Toutes les routes `/sondages…` |
 | `role-insuffisant` | 403 | `POST /sondages` (rôle `admin` requis) |
 | `membre-requis` | 403 | `POST /sondages/{id}/votes` |
+| `cloture-reservee` | 403 | `POST /sondages/{id}/cloture` |
 | `sondage-introuvable` | 404 | Toutes les routes `/sondages/{id}…` |
 | `route-inconnue` | 404 | Toute route absente du contrat |
-| `sondage-hors-periode`, `deja-vote`, `conflit-ecriture` | 409 | `POST /sondages/{id}/votes` |
+| `sondage-hors-periode`, `sondage-clos`, `deja-vote`, `conflit-ecriture` | 409 | `POST /sondages/{id}/votes` |
+| `sondage-deja-clos`, `conflit-ecriture` | 409 | `POST /sondages/{id}/cloture` |
 | `question-vide`, `options-insuffisantes`, `options-en-double`, `periode-invalide`, `association-introuvable` | 422 | `POST /sondages` |
 | `bulletin-vide`, `option-inconnue`, `choix-en-double`, `choix-unique-depasse` | 422 | `POST /sondages/{id}/votes` |
 | `erreur-interne` (toute erreur inattendue, journalisée côté serveur, sans détail dans la réponse) | 500 | Toutes les routes métier |
@@ -88,9 +160,22 @@ Details (RFC 9457), `Content-Type: application/problem+json`, avec un `type` sta
 - **Cas particulier.** `association-introuvable` donne 422, pas 404 : elle porte sur une valeur du
   corps, pas sur l'URL.
 
-## Contrats et commandes utiles
+## Authentification et autorisations (TP-04)
 
-| Commande | Rôle |
+`auth-service` expose l'inscription, la connexion, le rafraîchissement et la déconnexion,
+ainsi que `/.well-known/jwks.json`. Les mots de passe sont hachés avec Argon2. Le jeton
+d'accès est un JWT RS256 valable 15 minutes ; le service sondage vérifie sa signature,
+son émetteur et son audience avec les clés publiques JWKS. Le refresh token est opaque,
+conservé en base sous forme d'empreinte et valable 7 jours. Chaque rafraîchissement le
+remplace ; une réutilisation détectée révoque sa famille. La déconnexion révoque cette
+famille, mais un jeton d'accès déjà émis reste valable jusqu'à son expiration.
+
+La création est réservée au rôle `admin`. Le votant est l'identité du JWT et ne peut pas
+être choisi dans le corps de la requête. Le créateur du sondage ou un administrateur peut
+le clôturer. Le détail des corps, statuts et réponses est dans `auth-service/openapi.yaml`
+et `sondage-service/openapi.yaml`.
+
+## Contrats et commandes utiles
 
 | Commande | Action |
 |---|---|
@@ -105,6 +190,12 @@ Les tests d'intégration du service sondage nécessitent PostgreSQL :
 ```bash
 docker compose up -d postgres
 ```
+
+Exécuter les scripts npm depuis le dossier de chaque service, par exemple
+`cd sondage-service` puis `npm test`. Les tests d'intégration de `sondage-service`
+font un `TRUNCATE` : utiliser une base dédiée avec `DATABASE_URL`, jamais une base
+contenant des données à conserver. Pour le worker, installer `worker/requirements.txt`
+puis lancer `python -m unittest discover -s worker` depuis la racine.
 
 ## Mesures de performance (TP-06)
 
@@ -179,6 +270,17 @@ Limite actuelle : si la publication échoue après l'enregistrement, le sondage 
 l'événement peut manquer. Une outbox permettra d'enregistrer la clôture et l'événement dans
 la même transaction, puis de réessayer la publication indépendamment (suite du TP).
 
+### Transport, consommation et reprises (parties A et C)
+
+`SondageClos` est publié sur l'échange topic durable `sondages.evenements`, clé
+`sondage.clos.v1`, et consommé depuis `sondages.resultats.v1`. Le worker valide le JSON
+Schema et l'identifiant de message, calcule le nombre de bulletins et les choix par option,
+puis journalise les résultats. `TAUX_ECHEC` simule une panne de publication (0,3 par défaut
+dans Compose) afin d'observer les reprises. Après un échec, le message passe par quatre
+files temporisées de 1, 2, 4 et 8 secondes ; après cinq tentatives il arrive dans une file
+de rejet. Les messages invalides y vont directement. Les traitements sont acquittés
+explicitement après succès ou transfert vers une autre file.
+
 ## TP-05 – Partie D : idempotence du worker
 
 Le worker conserve les identifiants des événements terminés dans la table PostgreSQL
@@ -227,3 +329,18 @@ journalisé :
 
 La file de rejet contenait alors cinq messages de démonstration, dont celui-ci. Le worker a
 ensuite été redémarré avec le taux normal de 0.3.
+
+## État actuel et limites connues
+
+- Dans `sondage-service/src/main.ts`, les adaptateurs `AssociationRepository` et
+  `MembreRepository` acceptent actuellement toute association et tout membre. Les cas
+  d'usage et leurs tests portent les règles, mais le branchement de production ne vérifie
+  pas encore ces informations dans une source réelle.
+- `SondageClos` et `SondagePublie` sont publiés après l'enregistrement en base. Une panne
+  entre ces deux opérations peut laisser l'état enregistré sans événement ; l'outbox
+  transactionnelle reste à réaliser. Le registre d'événements traités protège des rejeux
+  après succès, sans rendre atomiques les effets journalisés et l'inscription au registre.
+- Les « publications » des résultats et les notifications du worker sont des lignes de
+  log. Aucun service de notification ni stockage de résultats calculés n'est branché.
+- Redis figure dans Compose, mais aucun cache de résultats ni limiteur de débit n'est
+  branché au service sondage. La partie TP-06 présente uniquement la mesure initiale.
