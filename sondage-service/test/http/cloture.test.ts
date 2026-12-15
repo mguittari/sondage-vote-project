@@ -6,6 +6,7 @@ import { Voter } from "../../src/application/voter";
 import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
 import { Sondage } from "../../src/domain/sondage";
 import { construireApp } from "../../src/infrastructure/http/app";
+import { PublieurEvenementsMemoire } from "../../src/infrastructure/memoire/publieur-evenements-memoire";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
 import { bearer, jeton, verificateurDeTest } from "./jetons-de-test";
 
@@ -33,7 +34,7 @@ async function contexte() {
   const app = await construireApp(
     inutilise, verificateurDeTest, new ConsulterSondage(sondages), inutilise, inutilise,
     new Voter(sondages, { appartientA: async () => true }, ids, horloge),
-    new CloturerSondage(sondages, horloge),
+    new CloturerSondage(sondages, new PublieurEvenementsMemoire(), { nouveau: () => "evenement-1" }, horloge),
   );
   return { app, sondages };
 }

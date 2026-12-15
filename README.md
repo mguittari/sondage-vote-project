@@ -129,3 +129,33 @@ Le script inscrit un admin et 20 membres, crée un sondage, fait voter les membr
 | Scénario | Débit moyen | Latence p50 | Latence p99 | Réponses | Part de 304 | Part de 429 |
 |---|---|---|---|---|---|---|
 | Référence, sans cache ni limiteur (2026-12-15) | 1 369 req/s (~13 700 requêtes) | 13 ms | 26 ms | 100 % 200 | 0 % | 0 % |
+
+
+## TP-05 – Partie B : événement SondageClos
+
+Le cas d'usage `CloturerSondage` autorise le créateur du sondage et les administrateurs à le clôturer
+(`POST /sondages/{id}/cloture`, sinon `403 cloture-reservee`). Il enregistre la clôture
+(colonne `cloture_le`) **avant** de publier `SondageClos` par le port `PublieurEvenements`.
+Une seconde clôture est refusée (`409 sondage-deja-clos`) et ne republie rien ; un vote après la
+clôture est refusé (`409 sondage-clos`).
+
+L'événement contient un identifiant propre, une date ISO 8601, le sondage, son association,
+sa question, toutes ses options et les choix de chaque bulletin (sans l'identité des votants).
+Le consommateur peut ainsi calculer les résultats sans rappeler l'API.
+
+`PublieurEvenementsMemoire` conserve les événements pour les tests ; `main.ts` branche
+`PublieurEvenementsRabbitmq` (partie C, avec le worker).
+
+Pour une base existante, depuis la racine du dépôt, appliquer la migration sans supprimer le volume :
+
+~~~powershell
+Get-Content sondage-service/db/migrations/005-cloture-sondage.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d sondage
+~~~
+
+Tests : depuis `sondage-service`, lancer `npm test`, `npm run typecheck` et `npm run test:architecture`.
+Les tests de publication sont dans `test/unit/cloturer-sondage.test.ts`.
+Attention : les tests d'intégration font un `TRUNCATE` ; utiliser une base dédiée avec `DATABASE_URL`.
+
+Limite actuelle : si la publication échoue après l'enregistrement, le sondage reste clos et
+l'événement peut manquer. Une outbox permettra d'enregistrer la clôture et l'événement dans
+la même transaction, puis de réessayer la publication indépendamment (suite du TP).

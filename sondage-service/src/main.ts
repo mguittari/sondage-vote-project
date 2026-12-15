@@ -1,4 +1,6 @@
 import { CodecCurseurSondageBase64 } from "./infrastructure/systeme/codec-curseur-sondage-base64";
+import { CloturerSondage } from "./application/cloturer-sondage";
+import { PublieurEvenementsRabbitmq } from "./infrastructure/rabbitmq/publieur-evenements-rabbitmq";
 
 import { createRemoteJWKSet } from "jose";
 import pg from "pg";
@@ -8,7 +10,6 @@ import { ConsulterSondage } from "./application/consulter-sondage";
 import { ListerSondages } from "./application/lister-sondages";
 import { ConsulterResultatsSondage } from "./application/consulter-resultats-sondage";
 import { Voter } from "./application/voter";
-import { CloturerSondage } from "./application/cloturer-sondage";
 import { VerificateurJeton } from "./infrastructure/auth/verificateur-jeton";
 import { construireApp } from "./infrastructure/http/app";
 import { SondageRepositoryPostgres } from "./infrastructure/postgres/sondage-repository-postgres";
@@ -39,7 +40,7 @@ const consulterSondage = new ConsulterSondage(sondages);
 const listerSondages = new ListerSondages(sondages, new CodecCurseurSondageBase64());
 const consulterResultats = new ConsulterResultatsSondage(sondages);
 const voter = new Voter(sondages, membres, ids, horloge);
-const cloturerSondage = new CloturerSondage(sondages, horloge);
+const cloturerSondage = new CloturerSondage(sondages, new PublieurEvenementsRabbitmq(process.env.AMQP_URL ?? "amqp://guest:guest@localhost:5672/"), ids, horloge);
 
 
 // Clés publiques d'auth-service : chargées au premier jeton, gardées en cache, rechargées si un kid est inconnu.

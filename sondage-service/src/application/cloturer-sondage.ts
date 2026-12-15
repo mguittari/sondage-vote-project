@@ -1,9 +1,9 @@
 import type { Sondage } from "../domain/sondage";
 import type { Demandeur } from "./demandeur";
 import { ErreurApplication, SondageIntrouvable } from "./erreurs";
-import type { Horloge, SondageRepository } from "./ports";
+import type { GenerateurId, Horloge, PublieurEvenements, SondageRepository } from "./ports";
 
-/** Le demandeur n'est ni le créateur du sondage, ni un admin (HTTP 403). */
+/** Le demandeur n'est ni le créateur du sondage, ni un admin. */
 export class ClotureReservee extends ErreurApplication {
   readonly code = "cloture-reservee";
   constructor() { super("Seuls le créateur du sondage et les administrateurs peuvent le clôturer"); }
@@ -11,7 +11,9 @@ export class ClotureReservee extends ErreurApplication {
 
 export class CloturerSondage {
   constructor(
-    private readonly sondages: SondageRepository,
+    private readonly sondages: Pick<SondageRepository, "trouverParId" | "enregistrer">,
+    private readonly evenements: PublieurEvenements,
+    private readonly ids: GenerateurId,
     private readonly horloge: Horloge,
   ) {}
 
@@ -23,8 +25,20 @@ export class CloturerSondage {
       throw new ClotureReservee();
     }
 
-    sondage.clore(this.horloge.maintenant());
+    const maintenant = this.horloge.maintenant();
+    sondage.clore(maintenant);
     await this.sondages.enregistrer(sondage);
+    // Publié seulement après l'enregistrement réussi : une clôture refusée ne publie rien.
+    await this.evenements.publier({
+      type: "SondageClos",
+      evenementId: this.ids.nouveau(),
+      date: maintenant.toISOString(),
+      sondageId: sondage.id,
+      associationId: sondage.associationId,
+      question: sondage.question,
+      options: [...sondage.options],
+      bulletins: sondage.votes.map(vote => ({ choix: [...vote.options] })),
+    });
     return sondage;
   }
 }

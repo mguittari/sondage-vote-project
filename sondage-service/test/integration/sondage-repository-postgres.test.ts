@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { ConflitDEcriture } from "../../src/application/erreurs";
 import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
-import { Sondage } from "../../src/domain/sondage";
+import { Sondage, SondageHorsPeriode } from "../../src/domain/sondage";
 import { SondageRepositoryPostgres } from "../../src/infrastructure/postgres/sondage-repository-postgres";
 
 const pool = new pg.Pool({
