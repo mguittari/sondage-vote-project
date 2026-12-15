@@ -1,4 +1,9 @@
 import type { Sondage } from "../domain/sondage";
+import type { SondageClos } from "./evenements/sondage-clos";
+
+export interface PublieurEvenements {
+  publier(evenement: SondageClos): Promise<void>;
+}
 
 export interface PositionCurseurSondage {
   debut: Date;

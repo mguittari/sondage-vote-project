@@ -9,8 +9,12 @@ CREATE TABLE IF NOT EXISTS sondages (
   association_id VARCHAR(64)  NOT NULL,
   createur_id    VARCHAR(64)  NOT NULL,
   version        INTEGER      NOT NULL DEFAULT 0,
+  cloture_le     TIMESTAMPTZ,
   CHECK (debut < fin)
 );
+
+-- Compatible avec une base existante : conserve les sondages et les votes.
+ALTER TABLE sondages ADD COLUMN IF NOT EXISTS cloture_le TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS sondages_association_debut_id_idx
   ON sondages (association_id, debut DESC, id DESC);

@@ -1,4 +1,6 @@
 import { CodecCurseurSondageBase64 } from "./infrastructure/systeme/codec-curseur-sondage-base64";
+import { CloturerSondage } from "./application/cloturer-sondage";
+import { PublieurEvenementsRabbitmq } from "./infrastructure/rabbitmq/publieur-evenements-rabbitmq";
 
 import { createRemoteJWKSet } from "jose";
 import pg from "pg";
@@ -38,13 +40,14 @@ const consulterSondage = new ConsulterSondage(sondages);
 const listerSondages = new ListerSondages(sondages, new CodecCurseurSondageBase64());
 const consulterResultats = new ConsulterResultatsSondage(sondages);
 const voter = new Voter(sondages, membres, ids, horloge);
+const cloturerSondage = new CloturerSondage(sondages, new PublieurEvenementsRabbitmq(process.env.AMQP_URL ?? "amqp://guest:guest@localhost:5672/"), ids, horloge);
 
 
 // Clés publiques d'auth-service : chargées au premier jeton, gardées en cache, rechargées si un kid est inconnu.
 const jwksUrl = process.env.JWKS_URL ?? "http://localhost:3001/.well-known/jwks.json";
 const verificateur = new VerificateurJeton(createRemoteJWKSet(new URL(jwksUrl)));
 
-const app = await construireApp(creerSondage, verificateur, consulterSondage, listerSondages, consulterResultats, voter);
+const app = await construireApp(creerSondage, verificateur, consulterSondage, listerSondages, consulterResultats, voter, cloturerSondage);
 
 
 app.addHook("onClose", async () => {

@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { ConflitDEcriture } from "../../src/application/erreurs";
 import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
-import { Sondage } from "../../src/domain/sondage";
+import { Sondage, SondageHorsPeriode } from "../../src/domain/sondage";
 import { SondageRepositoryPostgres } from "../../src/infrastructure/postgres/sondage-repository-postgres";
 
 const pool = new pg.Pool({
@@ -49,6 +49,19 @@ afterAll(async () => {
 });
 
 describe("SondageRepositoryPostgres", () => {
+  it("conserve la clôture après relecture et dans la liste", async () => {
+    const sondage = unSondage();
+    await repository.enregistrer(sondage);
+    const charge = (await repository.trouverParId(sondage.id))!;
+    charge.cloturer(pendant);
+    await repository.enregistrer(charge);
+    const relu = (await repository.trouverParId(sondage.id))!;
+    expect(relu.clotureLe).toEqual(pendant);
+    expect(() => relu.voter(randomUUID(), "membre-1", ["Aix"], plusTard)).toThrow(SondageHorsPeriode);
+    const page = await repository.listerParAssociation("association-1", undefined, 10);
+    expect(page[0].clotureLe).toEqual(pendant);
+  });
+
   it("renvoie null pour un id inconnu", async () => {
     expect(await repository.trouverParId(randomUUID())).toBeNull();
   });

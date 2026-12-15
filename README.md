@@ -105,3 +105,30 @@ Les tests d'intégration du service sondage nécessitent PostgreSQL :
 ```bash
 docker compose up -d postgres
 ```
+
+## TP-05 ? Partie B : ?v?nement SondageClos
+
+Le cas d'usage CloturerSondage autorise uniquement le cr?ateur ? cl?turer son sondage.
+Il enregistre la cl?ture avant de publier SondageClos via le port PublieurEvenements.
+Une cl?ture d?j? effectu?e est refus?e et les votes ult?rieurs sont bloqu?s.
+L'?v?nement contient un identifiant propre, une date ISO 8601, le sondage, son association,
+sa question, toutes ses options et les choix de chaque bulletin (sans identit? des votants).
+Le futur consommateur pourra ainsi calculer les r?sultats sans rappeler l'API.
+
+PublieurEvenementsMemoire conserve les ?v?nements pour les tests. La partie B se teste
+au niveau du cas d'usage : aucune nouvelle route HTTP ni connexion RabbitMQ n'est encore branch?e.
+Le worker et le publieur RabbitMQ appartiennent ? la partie C.
+
+Pour une base existante, depuis le dossier ts, appliquer la migration sans supprimer le volume :
+
+~~~powershell
+Get-Content sondage-service/db/migrations/005-cloture-sondage.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d sondage
+~~~
+
+Tests : depuis sondage-service, lancer npm test, npm run typecheck et npm run test:architecture.
+Les tests de publication sont dans test/unit/cloturer-sondage.test.ts.
+Attention : les tests d'int?gration font un TRUNCATE ; utiliser une base d?di?e avec DATABASE_URL.
+
+Limite actuelle : si la publication ?choue apr?s l'enregistrement, le sondage reste clos et
+l'?v?nement peut manquer. Une outbox permettra d'enregistrer la cl?ture et l'?v?nement dans
+la m?me transaction, puis de r?essayer la publication ind?pendamment (suite du TP).
