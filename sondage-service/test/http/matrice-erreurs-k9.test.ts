@@ -12,6 +12,8 @@ import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
 import { Sondage } from "../../src/domain/sondage";
 import { construireApp } from "../../src/infrastructure/http/app";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
+import { CodecCurseurSondageBase64 } from "../../src/infrastructure/systeme/codec-curseur-sondage-base64";
+import { bearer, jeton, verificateurDeTest } from "./jetons-de-test";
 
 const TYPE = "https://exemple.fr/problemes/";
 const maintenant = new Date("2026-12-14T12:00:00Z");
@@ -25,8 +27,10 @@ const corpsValide = {
   mode: "unique",
   periode: { debut: "2026-12-01T00:00:00Z", fin: "2027-01-31T00:00:00Z" },
   associationId: "association-1",
-  createurId: "createur-1",
 };
+
+// Jeton valide : cette matrice porte sur les erreurs qui suivent l'authentification.
+const headers = bearer(await jeton({ sub: "membre-1" }));
 
 function unSondage(id: string, debut: string, fin: string): Sondage {
   return Sondage.creer({
@@ -45,8 +49,9 @@ async function appAvec(sondages: SondageRepository) {
   const ids = { nouveau: () => `33333333-3333-4333-8333-${String(++n).padStart(12, "0")}` };
   return construireApp(
     new CreerSondage({ existe: async () => true }, sondages, ids),
+    verificateurDeTest,
     new ConsulterSondage(sondages),
-    new ListerSondages(sondages),
+    new ListerSondages(sondages, new CodecCurseurSondageBase64()),
     new ConsulterResultatsSondage(sondages),
     new Voter(sondages, { appartientA: async () => true }, ids, { maintenant: () => maintenant }),
   );
@@ -76,6 +81,7 @@ describe("matrice des erreurs HTTP", () => {
       const r = await app.inject({
         method: "POST",
         url: "/sondages",
+        headers,
         payload: { ...corpsValide, question: "", associationId: 42, couleur: "rouge" },
       });
 
@@ -87,14 +93,14 @@ describe("matrice des erreurs HTTP", () => {
 
     it("refuse une limite envoyée comme texte non numérique", async () => {
       const app = await appDeTest();
-      const r = await app.inject({ method: "GET", url: "/sondages?associationId=association-1&limite=dix" });
+      const r = await app.inject({ method: "GET", url: "/sondages?associationId=association-1&limite=dix", headers });
       const corps = verifierProbleme(r, 400, "entree-invalide");
       expect(corps.erreurs).toEqual([{ champ: "limite", message: expect.any(String) }]);
     });
 
     it("refuse un identifiant qui n'est pas un UUID", async () => {
       const app = await appDeTest();
-      const r = await app.inject({ method: "GET", url: "/sondages/pas-un-uuid" });
+      const r = await app.inject({ method: "GET", url: "/sondages/pas-un-uuid", headers });
       const corps = verifierProbleme(r, 400, "entree-invalide");
       expect(corps.erreurs).toEqual([{ champ: "id", message: expect.any(String) }]);
     });
@@ -104,7 +110,7 @@ describe("matrice des erreurs HTTP", () => {
       const r = await app.inject({
         method: "POST",
         url: "/sondages",
-        headers: { "content-type": "application/json" },
+        headers: { ...headers, "content-type": "application/json" },
         payload: '{"question": "Où ?",',
       });
       verifierProbleme(r, 400, "requete-invalide");
@@ -114,7 +120,7 @@ describe("matrice des erreurs HTTP", () => {
   describe("404 : la ressource n'existe pas", () => {
     it("pour un sondage inconnu", async () => {
       const app = await appDeTest();
-      const r = await app.inject({ method: "GET", url: `/sondages/${idInconnu}` });
+      const r = await app.inject({ method: "GET", url: `/sondages/${idInconnu}`, headers });
       verifierProbleme(r, 404, "sondage-introuvable");
     });
 
@@ -123,14 +129,15 @@ describe("matrice des erreurs HTTP", () => {
       const r = await app.inject({
         method: "POST",
         url: `/sondages/${idInconnu}/votes`,
-        payload: { votantId: "membre-1", options: ["Aix"] },
+        headers,
+        payload: { options: ["Aix"] },
       });
       verifierProbleme(r, 404, "sondage-introuvable");
     });
 
     it("pour une route inconnue", async () => {
       const app = await appDeTest();
-      const r = await app.inject({ method: "GET", url: "/inconnue" });
+      const r = await app.inject({ method: "GET", url: "/inconnue", headers });
       verifierProbleme(r, 404, "route-inconnue");
     });
   });
@@ -138,10 +145,10 @@ describe("matrice des erreurs HTTP", () => {
   describe("409 : l'état du sondage empêche une demande valable", () => {
     it("quand le votant a déjà voté", async () => {
       const app = await appDeTest();
-      const vote = { method: "POST" as const, url: `/sondages/${idOuvert}/votes` };
-      expect((await app.inject({ ...vote, payload: { votantId: "membre-1", options: ["Aix"] } })).statusCode).toBe(201);
+      const vote = { method: "POST" as const, url: `/sondages/${idOuvert}/votes`, headers };
+      expect((await app.inject({ ...vote, payload: { options: ["Aix"] } })).statusCode).toBe(201);
 
-      const r = await app.inject({ ...vote, payload: { votantId: "membre-1", options: ["Toulon"] } });
+      const r = await app.inject({ ...vote, payload: { options: ["Toulon"] } });
       verifierProbleme(r, 409, "deja-vote");
     });
 
@@ -150,7 +157,8 @@ describe("matrice des erreurs HTTP", () => {
       const r = await app.inject({
         method: "POST",
         url: `/sondages/${idFerme}/votes`,
-        payload: { votantId: "membre-1", options: ["Aix"] },
+        headers,
+        payload: { options: ["Aix"] },
       });
       verifierProbleme(r, 409, "sondage-hors-periode");
     });
@@ -162,7 +170,8 @@ describe("matrice des erreurs HTTP", () => {
       const r = await app.inject({
         method: "POST",
         url: `/sondages/${idOuvert}/votes`,
-        payload: { votantId: "membre-1", options: ["Marseille"] },
+        headers,
+        payload: { options: ["Marseille"] },
       });
       verifierProbleme(r, 422, "option-inconnue");
     });
@@ -172,6 +181,7 @@ describe("matrice des erreurs HTTP", () => {
       const r = await app.inject({
         method: "POST",
         url: "/sondages",
+        headers,
         payload: { ...corpsValide, periode: { debut: "2027-01-31T00:00:00Z", fin: "2026-12-01T00:00:00Z" } },
       });
       verifierProbleme(r, 422, "periode-invalide");
@@ -179,7 +189,7 @@ describe("matrice des erreurs HTTP", () => {
 
     it("pour une seule option", async () => {
       const app = await appDeTest();
-      const r = await app.inject({ method: "POST", url: "/sondages", payload: { ...corpsValide, options: ["Aix"] } });
+      const r = await app.inject({ method: "POST", url: "/sondages", headers, payload: { ...corpsValide, options: ["Aix"] } });
       verifierProbleme(r, 422, "options-insuffisantes");
     });
   });
@@ -195,7 +205,7 @@ describe("matrice des erreurs HTTP", () => {
       const app = await appAvec(repositoryEnPanne);
       const log = vi.spyOn(app.log, "error");
 
-      const r = await app.inject({ method: "GET", url: `/sondages/${idOuvert}` });
+      const r = await app.inject({ method: "GET", url: `/sondages/${idOuvert}`, headers });
 
       verifierProbleme(r, 500, "erreur-interne");
       expect(r.json()).toEqual({

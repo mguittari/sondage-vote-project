@@ -42,6 +42,7 @@ services:
     build: ./sondage-service
     environment:
       DATABASE_URL: postgres://app:app@postgres:5432/sondage
+      JWKS_URL: http://auth-service:3001/.well-known/jwks.json
       AMQP_URL: amqp://guest:guest@rabbitmq:5672/
       REDIS_URL: redis://redis:6379
     ports: [ "3000:3000" ]

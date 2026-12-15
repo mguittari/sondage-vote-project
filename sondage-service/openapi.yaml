@@ -38,7 +38,7 @@ paths:
     post:
       tags: [sondages]
       operationId: creerSondage
-      summary: Créer un sondage
+      summary: Créer un sondage (rôle admin)
       requestBody:
         required: true
         content:
@@ -55,6 +55,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Sondage" }
         "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/NonAutorise" }
         "422": { $ref: "#/components/responses/RegleMetier" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
     get:
@@ -88,6 +90,7 @@ paths:
                   prochainCurseur:
                     $ref: "#/components/schemas/ProchainCurseur"
         "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}:
     get:
@@ -103,6 +106,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Sondage" }
         "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
         "404": { $ref: "#/components/responses/Introuvable" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/resultats:
@@ -119,6 +123,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ResultatsSondage" }
         "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
         "404": { $ref: "#/components/responses/Introuvable" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/votes:
@@ -144,6 +149,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Vote" }
         "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/NonAutorise" }
         "404": { $ref: "#/components/responses/Introuvable" }
         "409": { $ref: "#/components/responses/Conflit" }
         "422": { $ref: "#/components/responses/RegleMetier" }
@@ -175,6 +182,20 @@ components:
   # Réponses d'erreur réutilisables, toutes au format Problem Details (RFC 9457).
   # Le client réagit au `type` : https://exemple.fr/problemes/<code>.
   responses:
+    NonAuthentifie:
+      description: Jeton d'accès absent, invalide ou expiré (`jeton-invalide`).
+      headers:
+        WWW-Authenticate:
+          description: Toujours `Bearer`
+          schema: { type: string, const: Bearer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Probleme" }
+    NonAutorise:
+      description: Demandeur authentifié mais non autorisé (`role-insuffisant`, `membre-requis`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Probleme" }
     EntreeInvalide:
       description: |
         Forme de la requête invalide : champ manquant, mal typé, inconnu ou hors bornes
@@ -217,7 +238,7 @@ components:
     RegleMetier:
       description: |
         Requête bien formée qui enfreint une règle métier (`question-vide`, `options-insuffisantes`,
-        `options-en-double`, `periode-invalide`, `association-introuvable`, `membre-requis`,
+        `options-en-double`, `periode-invalide`, `association-introuvable`,
         `bulletin-vide`, `option-inconnue`, `choix-en-double`, `choix-unique-depasse`).
       content:
         application/problem+json:
@@ -252,7 +273,7 @@ components:
     NouveauSondage:
       type: object
       additionalProperties: false
-      required: [question, options, mode, periode, associationId, createurId]
+      required: [question, options, mode, periode, associationId]
       properties:
         question: { type: string, minLength: 1, maxLength: 500 }
         options:
@@ -262,7 +283,6 @@ components:
         mode: { type: string, enum: [unique, multiple] }
         periode: { $ref: "#/components/schemas/PeriodeSondage" }
         associationId: { type: string, minLength: 1, maxLength: 128 }
-        createurId: { type: string, minLength: 1, maxLength: 128 }
     Sondage:
       type: object
       required: [id, question, options, mode, periode, associationId, createurId]
@@ -276,7 +296,7 @@ components:
         mode: { type: string, enum: [unique, multiple] }
         periode: { $ref: "#/components/schemas/PeriodeSondage" }
         associationId: { type: string, minLength: 1, maxLength: 128 }
-        createurId: { type: string, minLength: 1, maxLength: 128 }
+        createurId: { type: string, description: "Identifiant du demandeur, lu dans le jeton" }
     ResultatsSondage:
       type: object
       required: [sondageId, nombreVotes, options]
@@ -298,9 +318,8 @@ components:
     NouveauVote:
       type: object
       additionalProperties: false
-      required: [votantId, options]
+      required: [options]
       properties:
-        votantId: { type: string, minLength: 1, maxLength: 128 }
         options:
           type: array
           maxItems: 20
@@ -310,7 +329,7 @@ components:
       required: [id, votantId, options, le]
       properties:
         id: { type: string, format: uuid }
-        votantId: { type: string, minLength: 1, maxLength: 128 }
+        votantId: { type: string, description: "Identifiant du demandeur, lu dans le jeton" }
         options:
           type: array
           maxItems: 20

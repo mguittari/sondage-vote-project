@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Inscrire } from "../../src/application/cas-usage";
-import { HacheurArgon2 } from "../../src/infrastructure/crypto/argon2";
-import { construireApp } from "../../src/infrastructure/http/app";
-import { UtilisateurRepositoryMemoire } from "../../src/infrastructure/memoire/repositories-memoire";
-import { GenerateurUuid, RolesParConfiguration } from "../../src/infrastructure/systeme/systeme";
-
-const app = async () => construireApp({
-  inscrire: new Inscrire(new UtilisateurRepositoryMemoire(), new HacheurArgon2(), new GenerateurUuid(), new RolesParConfiguration()),
-});
+import { appDeTest as app } from "./app-de-test";
 
 describe("POST /auth/inscription", () => {
   it("201 puis 409 sur le même e-mail", async () => {

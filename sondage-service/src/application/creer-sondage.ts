@@ -1,4 +1,5 @@
 import { Sondage, type NouveauSondage } from "../domain/sondage";
+import { RoleInsuffisant, type Demandeur } from "./demandeur";
 import { ErreurApplication } from "./erreurs";
 import type { AssociationRepository, GenerateurId, SondageRepository } from "./ports";
 
@@ -14,12 +15,14 @@ export class CreerSondage {
     private readonly ids: GenerateurId,
   ) {}
 
-  async executer(commande: Omit<NouveauSondage, "id">): Promise<Sondage> {
+  /** Réservé aux administrateurs. Le créateur est le demandeur. */
+  async executer(commande: Omit<NouveauSondage, "id" | "createurId">, demandeur: Demandeur): Promise<Sondage> {
+    if (demandeur.role !== "admin") throw new RoleInsuffisant("admin");
     if (!await this.associations.existe(commande.associationId)) {
       throw new AssociationIntrouvable();
     }
 
-    const sondage = Sondage.creer({ ...commande, id: this.ids.nouveau() });
+    const sondage = Sondage.creer({ ...commande, createurId: demandeur.id, id: this.ids.nouveau() });
     await this.sondages.enregistrer(sondage);
     return sondage;
   }

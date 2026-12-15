@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Service d'authentification
   version: 0.1.0
-  description: Inscription. Connexion, jetons et refresh tokens à ajouter.
+  description: Inscription, connexion, rafraîchissement, déconnexion et clés publiques.
   license:
     name: MIT
     identifier: MIT
@@ -33,6 +33,82 @@ paths:
         "400": { $ref: "#/components/responses/Probleme" }
         "409": { $ref: "#/components/responses/Probleme" }
         "422": { $ref: "#/components/responses/Probleme" }
+  /auth/connexion:
+    post:
+      tags: [auth]
+      operationId: connecter
+      summary: Se connecter
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Connexion" }
+      responses:
+        "200":
+          description: Jeton d'accès (15 minutes) et refresh token (7 jours)
+          headers:
+            Cache-Control:
+              description: Toujours `no-store`
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Jetons" }
+        "400": { $ref: "#/components/responses/Probleme" }
+        "401": { $ref: "#/components/responses/Probleme" }
+        "422": { $ref: "#/components/responses/Probleme" }
+  /auth/rafraichissement:
+    post:
+      tags: [auth]
+      operationId: rafraichir
+      summary: Échanger un refresh token contre deux nouveaux jetons
+      description: Un refresh token ne sert qu'une fois. Le présenter à nouveau révoque toute sa famille.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CorpsRefresh" }
+      responses:
+        "200":
+          description: Nouveaux jetons, dans la même famille
+          headers:
+            Cache-Control:
+              description: Toujours `no-store`
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Jetons" }
+        "400": { $ref: "#/components/responses/Probleme" }
+        "401": { $ref: "#/components/responses/Probleme" }
+  /auth/deconnexion:
+    post:
+      tags: [auth]
+      operationId: deconnecter
+      summary: Révoquer la famille du refresh token présenté
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CorpsRefresh" }
+      responses:
+        "204":
+          description: Session fermée, ou refresh token inconnu
+        "400": { $ref: "#/components/responses/Probleme" }
+  /.well-known/jwks.json:
+    get:
+      tags: [auth]
+      operationId: jwks
+      summary: Clés publiques de vérification des jetons d'accès
+      security: []
+      responses:
+        "200":
+          description: Clés publiques (RFC 7517)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Jwks" }
+        "500": { $ref: "#/components/responses/Probleme" }
 components:
   responses:
     Probleme:
@@ -48,6 +124,41 @@ components:
       properties:
         email: { type: string, format: email, minLength: 3, maxLength: 254 }
         motDePasse: { type: string, minLength: 12, maxLength: 128 }
+    Connexion:
+      type: object
+      additionalProperties: false
+      required: [email, motDePasse]
+      properties:
+        email: { type: string, format: email }
+        motDePasse: { type: string, minLength: 1, maxLength: 128 }
+    CorpsRefresh:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, minLength: 1, maxLength: 128 }
+    Jetons:
+      type: object
+      required: [jetonAcces, refreshToken]
+      properties:
+        jetonAcces: { type: string, description: JWT signé RS256 }
+        refreshToken: { type: string, description: Valeur opaque }
+    Jwks:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            type: object
+            required: [kty, use, alg, kid, n, e]
+            properties:
+              kty: { type: string, const: RSA }
+              use: { type: string, const: sig }
+              alg: { type: string, const: RS256 }
+              kid: { type: string }
+              n: { type: string }
+              e: { type: string }
     Utilisateur:
       type: object
       required: [id, email, role]

@@ -9,6 +9,7 @@ import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
 import { Sondage } from "../../src/domain/sondage";
 import { construireApp } from "../../src/infrastructure/http/app";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
+import { bearer, jeton, verificateurDeTest } from "./jetons-de-test";
 
 const maintenant = new Date("2026-12-14T12:00:00Z");
 const idSondage = "11111111-1111-4111-8111-111111111111";
@@ -53,17 +54,18 @@ async function contexte(avecVote = false) {
 
   const app = await construireApp(
     creerSondage,
+    verificateurDeTest,
     consulterSondage,
     listerSondages,
     consulterResultats,
     voter,
   );
-  return { app, sondages };
+  return { app, sondages, headers: bearer(await jeton({ sub: "membre-1" })) };
 }
 
 describe("routes HTTP des sondages", () => {
   it("GET /sondages permet de reprendre la pagination avec un curseur existant", async () => {
-    const { app, sondages } = await contexte();
+    const { app, sondages, headers } = await contexte();
     const premier = sondageDeTest();
     await sondages.enregistrer(Sondage.creer({
       id: idSondageCree,
@@ -78,6 +80,7 @@ describe("routes HTTP des sondages", () => {
       const premierePage = await app.inject({
         method: "GET",
         url: "/sondages?associationId=association-1&limite=1",
+        headers,
       });
       expect(premierePage.statusCode).toBe(200);
       const page = premierePage.json();
@@ -91,6 +94,7 @@ describe("routes HTTP des sondages", () => {
       const suite = await app.inject({
         method: "GET",
         url: `/sondages?associationId=association-1&limite=1&curseur=${curseurExistant}`,
+        headers,
       });
       expect(suite.statusCode).toBe(200);
       expect(suite.json().sondages).toHaveLength(1);
@@ -107,11 +111,12 @@ describe("routes HTTP des sondages", () => {
     Buffer.from(JSON.stringify({ debut: "invalide", id: idSondage })).toString("base64url"),
     Buffer.from(JSON.stringify({ debut: maintenant.toISOString(), id: "invalide" })).toString("base64url"),
   ])("GET /sondages rejette le curseur invalide %s", async curseur => {
-    const { app } = await contexte();
+    const { app, headers } = await contexte();
     try {
       const reponse = await app.inject({
         method: "GET",
         url: `/sondages?associationId=association-1&curseur=${encodeURIComponent(curseur)}`,
+        headers,
       });
       expect(reponse.statusCode).toBe(400);
       expect(reponse.json().detail).toBe("Le paramètre curseur est invalide");
@@ -121,10 +126,11 @@ describe("routes HTTP des sondages", () => {
   });
 
   it("POST /sondages crée un sondage et renvoie sa représentation JSON", async () => {
-    const { app } = await contexte();
+    const { app, headers } = await contexte();
     const reponse = await app.inject({
       method: "POST",
       url: "/sondages",
+      headers,
       payload: {
         question: "Où organiser la réunion ?",
         options: ["Aix", "Toulon"],
@@ -134,7 +140,6 @@ describe("routes HTTP des sondages", () => {
           fin: "2027-12-31T23:59:59Z",
         },
         associationId: "association-1",
-        createurId: "createur-1",
       },
     });
 
@@ -151,10 +156,11 @@ describe("routes HTTP des sondages", () => {
   });
 
   it("GET /sondages liste les sondages de l'association", async () => {
-    const { app } = await contexte();
+    const { app, headers } = await contexte();
     const reponse = await app.inject({
       method: "GET",
       url: "/sondages?associationId=association-1",
+      headers,
     });
 
     expect(reponse.statusCode).toBe(200);
@@ -167,8 +173,8 @@ describe("routes HTTP des sondages", () => {
   });
 
   it("GET /sondages/:id renvoie le sondage", async () => {
-    const { app } = await contexte();
-    const reponse = await app.inject({ method: "GET", url: `/sondages/${idSondage}` });
+    const { app, headers } = await contexte();
+    const reponse = await app.inject({ method: "GET", url: `/sondages/${idSondage}`, headers });
 
     expect(reponse.statusCode).toBe(200);
     expect(reponse.json()).toMatchObject({
@@ -181,11 +187,12 @@ describe("routes HTTP des sondages", () => {
   });
 
   it("POST /sondages/:id/votes enregistre et renvoie le vote", async () => {
-    const { app } = await contexte();
+    const { app, headers } = await contexte();
     const reponse = await app.inject({
       method: "POST",
       url: `/sondages/${idSondage}/votes`,
-      payload: { votantId: "membre-1", options: ["Aix"] },
+      headers,
+      payload: { options: ["Aix"] },
     });
 
     expect(reponse.statusCode).toBe(201);
@@ -200,10 +207,11 @@ describe("routes HTTP des sondages", () => {
   });
 
   it("GET /sondages/:id/resultats renvoie le décompte des votes", async () => {
-    const { app } = await contexte(true);
+    const { app, headers } = await contexte(true);
     const reponse = await app.inject({
       method: "GET",
       url: `/sondages/${idSondage}/resultats`,
+      headers,
     });
 
     expect(reponse.statusCode).toBe(200);

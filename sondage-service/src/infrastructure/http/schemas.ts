@@ -14,7 +14,6 @@ export const SchemaNouveauSondage = z.strictObject({
     fin: DateHeureIso,
   }),
   associationId: TexteNonVide,
-  createurId: TexteNonVide,
 });
 
 /** Paramètres de GET /sondages. Une limite est transportée comme texte dans l'URL,
@@ -36,7 +35,6 @@ export const SchemaParametresSondage = z.strictObject({
 
 /** Corps de POST /sondages/:id/votes. Bulletin vide et doublons relèvent du domaine. */
 export const SchemaNouveauVote = z.strictObject({
-  votantId: TexteNonVide,
   options: z.array(TexteNonVide).max(20),
 });
 

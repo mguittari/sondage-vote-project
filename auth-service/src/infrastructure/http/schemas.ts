@@ -6,6 +6,14 @@ export const SchemaInscription = z.strictObject({
   motDePasse: z.string().min(12).max(128),
 });
 
+// Pas de longueur minimale : la politique de mot de passe ne concerne que l'inscription.
+export const SchemaConnexion = z.strictObject({
+  email: z.string().trim().min(3).max(254).email(),
+  motDePasse: z.string().min(1).max(128),
+});
+
+export const SchemaRefresh = z.strictObject({ refreshToken: z.string().min(1).max(128) });
+
 export class EntreeInvalide extends Error {
   constructor(readonly erreurs: { champ: string; message: string }[]) {
     super("Entrée invalide");
