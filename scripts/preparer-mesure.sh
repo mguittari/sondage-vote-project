@@ -9,7 +9,17 @@ API=${API:-http://localhost:3000}
 MDP="mot-de-passe-de-mesure"
 SUFFIXE=$(date +%s)
 
-champ() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[process.argv[1]]))' "$1"; }
+champ() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+  if(!s){console.error("Réponse vide : le service a-t-il refusé la requête ?");process.exit(1)}
+  console.log(JSON.parse(s)[process.argv[1]])})' "$1"; }
+
+# Un conteneur « Started » n'écoute pas encore forcément : on attend que /sante réponde (30 s max).
+attendre() {
+  for _ in $(seq 1 30); do curl -sf -o /dev/null "$1/sante" && return 0; sleep 1; done
+  echo "$1 ne répond pas : la stack est-elle lancée (docker compose ps) ?" >&2; return 1
+}
+attendre "$AUTH"
+attendre "$API"
 
 jeton() { # inscrit l'adresse si besoin, puis renvoie son jeton d'accès
   curl -s -o /dev/null -X POST "$AUTH/auth/inscription" -H 'content-type: application/json' \

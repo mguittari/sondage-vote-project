@@ -13,6 +13,7 @@ import type { Sondage } from "../../domain/sondage";
 import { PeriodeSondage } from "../../domain/PeriodeSondage";
 import { JetonInvalide, type VerificateurJeton } from "../auth/verificateur-jeton";
 import { enregistrerGestionnaireErreurs, TYPE_BASE } from "./gestionnaire-erreurs";
+import { calculerEtag, etagCorrespond } from "./etag";
 import {
   SchemaListeSondagesQuery,
   SchemaNouveauSondage,
@@ -117,7 +118,13 @@ export async function construireApp(
     protege.get("/sondages/:id/resultats", async (request, reply) => {
       const { id } = valider(SchemaParametresSondage, request.params);
       const resultats = await consulterResultats.executer(id);
-      return reply.status(200).send(resultats);
+      // Cache HTTP : le client garde sa copie mais revalide à chaque fois (no-cache).
+      // Si son ETag est encore le bon, 304 sans corps : seuls les en-têtes transitent.
+      const corps = JSON.stringify(resultats);
+      const etag = calculerEtag(corps);
+      reply.header("ETag", etag).header("Cache-Control", "no-cache");
+      if (etagCorrespond(request.headers["if-none-match"], etag)) return reply.status(304).send();
+      return reply.status(200).type("application/json; charset=utf-8").send(corps);
     });
 
     protege.post("/sondages/:id/votes", async (request, reply) => {

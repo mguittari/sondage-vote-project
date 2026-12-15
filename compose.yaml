@@ -45,6 +45,9 @@ services:
       JWKS_URL: http://auth-service:3001/.well-known/jwks.json
       AMQP_URL: amqp://guest:guest@rabbitmq:5672/
       REDIS_URL: redis://redis:6379
+      # Cache des résultats (TP-06) : CACHE_RESULTATS=off docker compose up -d sondage-service pour mesurer sans.
+      CACHE_RESULTATS: ${CACHE_RESULTATS:-on}
+      CACHE_RESULTATS_TTL_SECONDES: ${CACHE_RESULTATS_TTL_SECONDES:-60}
     ports: [ "3000:3000" ]
     depends_on:
       postgres: { condition: service_healthy }
