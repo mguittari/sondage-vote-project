@@ -43,6 +43,8 @@ async function contexte(avecVote = false) {
     { existe: async () => true },
     sondages,
     { nouveau: () => idSondageCree },
+    new PublieurEvenementsMemoire(),
+    { maintenant: () => maintenant },
   );
   const consulterSondage = new ConsulterSondage(sondages);
   const listerSondages = new ListerSondages(sondages, new CodecCurseurSondageBase64());

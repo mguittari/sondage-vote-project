@@ -50,7 +50,8 @@ async function appAvec(sondages: SondageRepository) {
   let n = 0;
   const ids = { nouveau: () => `33333333-3333-4333-8333-${String(++n).padStart(12, "0")}` };
   return construireApp(
-    new CreerSondage({ existe: async () => true }, sondages, ids),
+    new CreerSondage({ existe: async () => true }, sondages, ids,
+      new PublieurEvenementsMemoire(), { maintenant: () => maintenant }),
     verificateurDeTest,
     new ConsulterSondage(sondages),
     new ListerSondages(sondages, new CodecCurseurSondageBase64()),

@@ -35,12 +35,13 @@ const associations: AssociationRepository = { existe: async () => true };
 const membres: MembreRepository = { appartientA: async () => true };
 
 
-const creerSondage = new CreerSondage(associations, sondages, ids);
+const publieur = new PublieurEvenementsRabbitmq(process.env.AMQP_URL ?? "amqp://guest:guest@localhost:5672/");
+const creerSondage = new CreerSondage(associations, sondages, ids, publieur, horloge);
 const consulterSondage = new ConsulterSondage(sondages);
 const listerSondages = new ListerSondages(sondages, new CodecCurseurSondageBase64());
 const consulterResultats = new ConsulterResultatsSondage(sondages);
 const voter = new Voter(sondages, membres, ids, horloge);
-const cloturerSondage = new CloturerSondage(sondages, new PublieurEvenementsRabbitmq(process.env.AMQP_URL ?? "amqp://guest:guest@localhost:5672/"), ids, horloge);
+const cloturerSondage = new CloturerSondage(sondages, publieur, ids, horloge);
 
 
 // Clés publiques d'auth-service : chargées au premier jeton, gardées en cache, rechargées si un kid est inconnu.

@@ -5,6 +5,7 @@ import { MembreRequis } from "../../src/application/voter";
 import { VerificateurJeton } from "../../src/infrastructure/auth/verificateur-jeton";
 import { construireApp } from "../../src/infrastructure/http/app";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
+import { PublieurEvenementsMemoire } from "../../src/infrastructure/memoire/publieur-evenements-memoire";
 import { bearer, clePublique, jeton, verificateurDeTest } from "./jetons-de-test";
 
 const payload = {
@@ -18,7 +19,9 @@ const payload = {
 const inutilise = { executer: async (): Promise<never> => { throw new Error("inutilisé"); } };
 
 async function creer(headers: Record<string, string>, corps: object = payload, verificateur = verificateurDeTest) {
-  const creerSondage = new CreerSondage({ existe: async () => true }, new SondageRepositoryMemoire(), { nouveau: () => "s-1" });
+  const creerSondage = new CreerSondage(
+    { existe: async () => true }, new SondageRepositoryMemoire(), { nouveau: () => "s-1" },
+    new PublieurEvenementsMemoire(), { maintenant: () => new Date() });
   const app = await construireApp(creerSondage, verificateur, inutilise, inutilise, inutilise, inutilise, inutilise);
   return app.inject({ method: "POST", url: "/sondages", headers, payload: corps });
 }

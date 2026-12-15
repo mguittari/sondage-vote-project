@@ -4,6 +4,7 @@ import { RoleInsuffisant, type Demandeur } from "../../src/application/demandeur
 import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
 import { OptionsInsuffisantes, type NouveauSondage } from "../../src/domain/sondage";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
+import { PublieurEvenementsMemoire } from "../../src/infrastructure/memoire/publieur-evenements-memoire";
 import { IdsSequentiels } from "./doublures";
 
 const commande: Omit<NouveauSondage, "id" | "createurId"> = {
@@ -28,6 +29,8 @@ function contexte(associationExiste = true) {
     } },
     sondages,
     new IdsSequentiels("sondage"),
+    new PublieurEvenementsMemoire(),
+    { maintenant: () => new Date("2026-12-15T12:00:00Z") },
   );
   return { usage, sondages, associationsVerifiees };
 }
@@ -67,5 +70,24 @@ describe("CreerSondage", () => {
     await expect(usage.executer({ ...commande, options: ["Aix"] }, admin))
       .rejects.toThrow(OptionsInsuffisantes);
     expect(await sondages.trouverParId("sondage-001")).toBeNull();
+  });
+
+  it("publie SondagePublie après l'enregistrement, et rien si la création échoue", async () => {
+    const sondages = new SondageRepositoryMemoire();
+    const publieur = new PublieurEvenementsMemoire();
+    const usage = new CreerSondage(
+      { existe: async () => true }, sondages, new IdsSequentiels("evenement"),
+      publieur, { maintenant: () => new Date("2026-12-15T12:00:00Z") });
+
+    const sondage = await usage.executer(commande, admin);
+    expect(await sondages.trouverParId(sondage.id)).not.toBeNull();
+    expect(publieur.evenements).toEqual([{
+      type: "SondagePublie", evenementId: "evenement-002",
+      date: "2026-12-15T12:00:00.000Z", sondageId: sondage.id,
+      associationId: "association-1", question: commande.question,
+    }]);
+    await expect(usage.executer({ ...commande, options: ["Aix"] }, admin))
+      .rejects.toThrow(OptionsInsuffisantes);
+    expect(publieur.evenements).toHaveLength(1);
   });
 });

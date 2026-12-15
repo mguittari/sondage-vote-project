@@ -42,3 +42,8 @@ CREATE TABLE IF NOT EXISTS vote_choix (
   libelle VARCHAR(200) NOT NULL,
   PRIMARY KEY (vote_id, rang)
 );
+
+CREATE TABLE IF NOT EXISTS evenements_traites (
+  evenement_id UUID PRIMARY KEY,
+  traite_le TIMESTAMPTZ NOT NULL DEFAULT now()
+);
