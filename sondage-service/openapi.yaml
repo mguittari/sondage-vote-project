@@ -126,20 +126,6 @@ paths:
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "404": { $ref: "#/components/responses/Introuvable" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
-  /sondages/{id}/cloture:
-    post:
-      tags: [sondages]
-      operationId: cloturerSondage
-      summary: Clôturer un sondage (créateur uniquement)
-      parameters:
-        - $ref: "#/components/parameters/SondageId"
-      responses:
-        "204": { description: Sondage clôturé et événement publié }
-        "401": { $ref: "#/components/responses/NonAuthentifie" }
-        "403": { $ref: "#/components/responses/NonAutorise" }
-        "404": { $ref: "#/components/responses/Introuvable" }
-        "409": { $ref: "#/components/responses/Conflit" }
-        "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/votes:
     post:
       tags: [votes]
@@ -168,6 +154,29 @@ paths:
         "404": { $ref: "#/components/responses/Introuvable" }
         "409": { $ref: "#/components/responses/Conflit" }
         "422": { $ref: "#/components/responses/RegleMetier" }
+        "500": { $ref: "#/components/responses/ErreurInterne" }
+  /sondages/{id}/cloture:
+    post:
+      tags: [sondages]
+      operationId: cloturerSondage
+      summary: Clôturer un sondage avant la fin de sa période
+      description: |
+        Réservé au créateur du sondage et aux administrateurs. Après la clôture, tout vote est
+        refusé (`409 sondage-clos`), même pendant la période ; les votes déjà reçus sont gardés.
+        La date de clôture est celle du serveur. Pas de corps de requête.
+      parameters:
+        - $ref: "#/components/parameters/SondageId"
+      responses:
+        "200":
+          description: Sondage clos, avec sa date de clôture dans `closLe`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sondage" }
+        "400": { $ref: "#/components/responses/EntreeInvalide" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/NonAutorise" }
+        "404": { $ref: "#/components/responses/Introuvable" }
+        "409": { $ref: "#/components/responses/Conflit" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
 components:
   securitySchemes:
@@ -206,7 +215,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Probleme" }
     NonAutorise:
-      description: Demandeur authentifié mais non autorisé (`role-insuffisant`, `membre-requis`).
+      description: Demandeur authentifié mais non autorisé (`role-insuffisant`, `membre-requis`, `cloture-reservee`).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Probleme" }
@@ -239,7 +248,8 @@ components:
     Conflit:
       description: |
         Demande valable que l'état actuel du sondage empêche : vote déjà enregistré
-        (`deja-vote`), sondage fermé (`sondage-hors-periode`), écriture concurrente (`conflit-ecriture`).
+        (`deja-vote`), sondage fermé (`sondage-hors-periode`), sondage clos par anticipation
+        (`sondage-clos`), clôture déjà faite (`sondage-deja-clos`), écriture concurrente (`conflit-ecriture`).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Probleme" }
@@ -299,7 +309,7 @@ components:
         associationId: { type: string, minLength: 1, maxLength: 128 }
     Sondage:
       type: object
-      required: [id, question, options, mode, periode, associationId, createurId]
+      required: [id, question, options, mode, periode, associationId, createurId, closLe]
       properties:
         id: { type: string, format: uuid }
         question: { type: string, minLength: 1, maxLength: 500 }
@@ -311,6 +321,10 @@ components:
         periode: { $ref: "#/components/schemas/PeriodeSondage" }
         associationId: { type: string, minLength: 1, maxLength: 128 }
         createurId: { type: string, description: "Identifiant du demandeur, lu dans le jeton" }
+        closLe:
+          type: [string, "null"]
+          format: date-time
+          description: Date de clôture anticipée ; `null` tant que le sondage est ouvert
     ResultatsSondage:
       type: object
       required: [sondageId, nombreVotes, options]

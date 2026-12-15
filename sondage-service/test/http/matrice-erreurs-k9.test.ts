@@ -8,9 +8,11 @@ import { CreerSondage } from "../../src/application/creer-sondage";
 import { ListerSondages } from "../../src/application/lister-sondages";
 import type { SondageRepository } from "../../src/application/ports";
 import { Voter } from "../../src/application/voter";
+import { CloturerSondage } from "../../src/application/cloturer-sondage";
 import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
 import { Sondage } from "../../src/domain/sondage";
 import { construireApp } from "../../src/infrastructure/http/app";
+import { PublieurEvenementsMemoire } from "../../src/infrastructure/memoire/publieur-evenements-memoire";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
 import { CodecCurseurSondageBase64 } from "../../src/infrastructure/systeme/codec-curseur-sondage-base64";
 import { bearer, jeton, verificateurDeTest } from "./jetons-de-test";
@@ -54,6 +56,7 @@ async function appAvec(sondages: SondageRepository) {
     new ListerSondages(sondages, new CodecCurseurSondageBase64()),
     new ConsulterResultatsSondage(sondages),
     new Voter(sondages, { appartientA: async () => true }, ids, { maintenant: () => maintenant }),
+    new CloturerSondage(sondages, new PublieurEvenementsMemoire(), { nouveau: () => "evenement-1" }, { maintenant: () => maintenant }),
   );
 }
 

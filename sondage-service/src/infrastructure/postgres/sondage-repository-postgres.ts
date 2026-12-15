@@ -61,7 +61,7 @@ export class SondageRepositoryPostgres implements SondageRepository {
             associationId: ligne.association_id,
             createurId: ligne.createur_id,
             votes: [...parVote.values()],
-            clotureLe: ligne.cloture_le,
+            closLe: ligne.cloture_le,
         });
         this.versions.set(sondage, ligne.version);
         return sondage;
@@ -70,7 +70,7 @@ export class SondageRepositoryPostgres implements SondageRepository {
     async listerParAssociation(associationId: string, après: PositionCurseurSondage | undefined, limite: number): Promise<Sondage[]> {
         const { rows } = await this.pool.query<{
             id: string; question: string; mode: ModeDeChoix; debut: Date; fin: Date;
-            association_id: string; createur_id: string; libelle: string | null; cloture_le: Date | null;
+            association_id: string; createur_id: string; cloture_le: Date | null; libelle: string | null;
         }>(
             `WITH page AS (
                 SELECT id, question, mode, debut, fin, association_id, createur_id, cloture_le
@@ -89,7 +89,7 @@ export class SondageRepositoryPostgres implements SondageRepository {
         );
 
         const sondages = new Map<string, { question: string; mode: ModeDeChoix; debut: Date; fin: Date;
-            associationId: string; createurId: string; clotureLe: Date | null; options: string[] }>();
+            associationId: string; createurId: string; closLe: Date | null; options: string[] }>();
         for (const ligne of rows) {
             let valeur = sondages.get(ligne.id);
             if (!valeur) {
@@ -100,7 +100,7 @@ export class SondageRepositoryPostgres implements SondageRepository {
                     fin: ligne.fin,
                     associationId: ligne.association_id,
                     createurId: ligne.createur_id,
-                    clotureLe: ligne.cloture_le,
+                    closLe: ligne.cloture_le,
                     options: [],
                 };
                 sondages.set(ligne.id, valeur);
@@ -116,7 +116,7 @@ export class SondageRepositoryPostgres implements SondageRepository {
             associationId: valeur.associationId,
             createurId: valeur.createurId,
             votes: [],
-            clotureLe: valeur.clotureLe,
+            closLe: valeur.closLe,
         }));
     }
 
@@ -129,10 +129,10 @@ export class SondageRepositoryPostgres implements SondageRepository {
             if (version === undefined) {
                 // sondage neuf
                 await client.query(
-                    `INSERT INTO sondages (id, question, mode, debut, fin, association_id, createur_id, version, cloture_le)
-   VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8)`,
+                    `INSERT INTO sondages (id, question, mode, debut, fin, association_id, createur_id, cloture_le, version)
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0)`,
                     [sondage.id, sondage.question, sondage.mode, sondage.periode.dateDebut,
-                    sondage.periode.dateFin, sondage.associationId, sondage.createurId, sondage.clotureLe],
+                    sondage.periode.dateFin, sondage.associationId, sondage.createurId, sondage.closLe],
                 );
                 for (const [rang, libelle] of sondage.options.entries()) {
                     await client.query(
@@ -142,8 +142,9 @@ export class SondageRepositoryPostgres implements SondageRepository {
                 }
             } else {
                 const r = await client.query(
+                    // La clôture est le seul champ du sondage qui change après sa création.
                     "UPDATE sondages SET version = version + 1, cloture_le = $3 WHERE id = $1 AND version = $2",
-                    [sondage.id, version, sondage.clotureLe],
+                    [sondage.id, version, sondage.closLe],
                 );
                 if (r.rowCount === 0) throw new ConflitDEcriture();
             }

@@ -10,14 +10,16 @@ import {
   OptionsEnDouble,
   OptionsInsuffisantes,
   QuestionVide,
-  SondageHorsPeriode,
+  SondageClos,
   SondageDejaClos,
+  SondageHorsPeriode,
 } from "../../domain/sondage";
 import { ConflitDEcriture, SondageIntrouvable } from "../../application/erreurs";
 import { AssociationIntrouvable } from "../../application/creer-sondage";
+import { ClotureReservee } from "../../application/cloturer-sondage";
+import { RoleInsuffisant } from "../../application/demandeur";
 import { RequeteSondagesInvalide } from "../../application/lister-sondages";
 import { MembreRequis } from "../../application/voter";
-import { CreateurRequis } from "../../application/cloturer-sondage";
 import { EntreeInvalide } from "./schemas";
 
 // Problem Details (RFC 9457) : le client réagit au `type`, stable, construit depuis le `code`.
@@ -37,14 +39,19 @@ type ClasseErreur = abstract new (...args: never[]) => ErreurDomaine;
 // LA table de correspondance : seul endroit du service où une erreur devient un statut HTTP.
 // Le domaine et l'application ne connaissent pas HTTP ; c'est l'adapter qui traduit.
 export const CORRESPONDANCES = new Map<ClasseErreur, { status: number; title: string }>([
-  [CreateurRequis, { status: 403, title: "Créateur requis" }],
-  [SondageDejaClos, { status: 409, title: "Sondage déjà clos" }],
   // 400 : la requête est lisible mais un paramètre a une forme invalide
   [RequeteSondagesInvalide, { status: 400, title: "Requête de sondages invalide" }],
   // 404 : la ressource désignée par l'URL n'existe pas
   [SondageIntrouvable, { status: 404, title: "Sondage introuvable" }],
+  // 403 : le demandeur est authentifié mais n'a pas le droit d'agir sur cette ressource
+  [RoleInsuffisant, { status: 403, title: "Rôle insuffisant" }],
+  [ClotureReservee, { status: 403, title: "Clôture réservée" }],
+  // Le votant est le demandeur authentifié (TP-04) : ce n'est plus une valeur du corps, d'où 403.
+  [MembreRequis, { status: 403, title: "Membre requis" }],
   // 409 : demande valable, mais l'état actuel du sondage l'empêche
   [SondageHorsPeriode, { status: 409, title: "Sondage fermé" }],
+  [SondageClos, { status: 409, title: "Sondage clos" }],
+  [SondageDejaClos, { status: 409, title: "Sondage déjà clos" }],
   [DejaVote, { status: 409, title: "Vote déjà enregistré" }],
   [ConflitDEcriture, { status: 409, title: "Écriture concurrente" }],
   // 422 : requête bien formée, mais qui enfreint une règle métier
@@ -53,7 +60,6 @@ export const CORRESPONDANCES = new Map<ClasseErreur, { status: number; title: st
   [OptionsEnDouble, { status: 422, title: "Options en double" }],
   [PeriodeInvalide, { status: 422, title: "Période invalide" }],
   [AssociationIntrouvable, { status: 422, title: "Association introuvable" }],
-  [MembreRequis, { status: 422, title: "Membre requis" }],
   [BulletinVide, { status: 422, title: "Bulletin vide" }],
   [OptionInconnue, { status: 422, title: "Option inconnue" }],
   [ChoixEnDouble, { status: 422, title: "Choix en double" }],

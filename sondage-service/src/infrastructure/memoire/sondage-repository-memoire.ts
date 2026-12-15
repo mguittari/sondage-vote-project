@@ -41,12 +41,12 @@ function copier(sondage: Sondage): Sondage {
     ),
     associationId: sondage.associationId,
     createurId: sondage.createurId,
-    clotureLe: sondage.clotureLe,
     votes: sondage.votes.map(vote => ({
       id: vote.id,
       votantId: vote.votantId,
       options: [...vote.options],
       le: new Date(vote.le.getTime()),
     })),
+    closLe: sondage.closLe,
   });
 }

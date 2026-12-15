@@ -9,12 +9,13 @@ CREATE TABLE IF NOT EXISTS sondages (
   association_id VARCHAR(64)  NOT NULL,
   createur_id    VARCHAR(64)  NOT NULL,
   version        INTEGER      NOT NULL DEFAULT 0,
-  cloture_le     TIMESTAMPTZ,
+  cloture_le     TIMESTAMPTZ  NULL,  -- clôture anticipée ; NULL tant que le sondage est ouvert
   CHECK (debut < fin)
 );
 
--- Compatible avec une base existante : conserve les sondages et les votes.
-ALTER TABLE sondages ADD COLUMN IF NOT EXISTS cloture_le TIMESTAMPTZ;
+-- Bases créées avant la clôture : ajoute la colonne sans perdre les données
+-- (même instruction dans db/migrations/005-cloture-sondage.sql).
+ALTER TABLE sondages ADD COLUMN IF NOT EXISTS cloture_le TIMESTAMPTZ NULL;
 
 CREATE INDEX IF NOT EXISTS sondages_association_debut_id_idx
   ON sondages (association_id, debut DESC, id DESC);
