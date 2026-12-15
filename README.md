@@ -69,19 +69,24 @@ Details (RFC 9457), `Content-Type: application/problem+json`, avec un `type` sta
 | `requete-invalide` (JSON illisible), `entree-invalide` (champ) | 400 | `POST /sondages`, `POST /sondages/{id}/votes` |
 | `entree-invalide` (`associationId` absent, `limite` invalide), `requete-sondages-invalide` (curseur illisible) | 400 | `GET /sondages` |
 | `entree-invalide` (`id` non UUID) | 400 | Toutes les routes `/sondages/{id}…` |
+| `jeton-invalide` (absent, invalide ou expiré) | 401 | Toutes les routes `/sondages…` |
+| `role-insuffisant` | 403 | `POST /sondages` (rôle `admin` requis) |
+| `membre-requis` | 403 | `POST /sondages/{id}/votes` |
 | `sondage-introuvable` | 404 | Toutes les routes `/sondages/{id}…` |
 | `route-inconnue` | 404 | Toute route absente du contrat |
 | `sondage-hors-periode`, `deja-vote`, `conflit-ecriture` | 409 | `POST /sondages/{id}/votes` |
 | `question-vide`, `options-insuffisantes`, `options-en-double`, `periode-invalide`, `association-introuvable` | 422 | `POST /sondages` |
-| `membre-requis`, `bulletin-vide`, `option-inconnue`, `choix-en-double`, `choix-unique-depasse` | 422 | `POST /sondages/{id}/votes` |
+| `bulletin-vide`, `option-inconnue`, `choix-en-double`, `choix-unique-depasse` | 422 | `POST /sondages/{id}/votes` |
 | `erreur-interne` (toute erreur inattendue, journalisée côté serveur, sans détail dans la réponse) | 500 | Toutes les routes métier |
 
 - **400 ou 422 ?** 400 si la forme est mauvaise (`debut: "hier"`) ; 422 si la requête est bien
   formée mais enfreint une règle métier (`debut` après `fin`).
 - **409 ou 422 ?** 409 si l'état actuel du sondage bloque une demande valable (sondage terminé, déjà
   voté) ; 422 si c'est son contenu qu'il faut corriger (option inconnue).
-- **Cas particuliers.** `association-introuvable` (422, pas 404) et `membre-requis` (422, pas 403)
-  portent sur une valeur du corps, pas sur l'URL ni sur un utilisateur authentifié.
+- **401 ou 403 ?** 401 si on ne sait pas qui demande ; 403 si on le sait, mais que son rôle ou son
+  appartenance à l'association ne le permet pas.
+- **Cas particulier.** `association-introuvable` donne 422, pas 404 : elle porte sur une valeur du
+  corps, pas sur l'URL.
 
 ## Contrats et commandes utiles
 

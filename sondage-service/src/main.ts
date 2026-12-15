@@ -1,5 +1,6 @@
 import { CodecCurseurSondageBase64 } from "./infrastructure/systeme/codec-curseur-sondage-base64";
 
+import { createRemoteJWKSet } from "jose";
 import pg from "pg";
 import type { AssociationRepository, MembreRepository } from "./application/ports";
 import { CreerSondage } from "./application/creer-sondage";
@@ -7,6 +8,7 @@ import { ConsulterSondage } from "./application/consulter-sondage";
 import { ListerSondages } from "./application/lister-sondages";
 import { ConsulterResultatsSondage } from "./application/consulter-resultats-sondage";
 import { Voter } from "./application/voter";
+import { VerificateurJeton } from "./infrastructure/auth/verificateur-jeton";
 import { construireApp } from "./infrastructure/http/app";
 import { SondageRepositoryPostgres } from "./infrastructure/postgres/sondage-repository-postgres";
 import { GenerateurUuid } from "./infrastructure/systeme/generateur-uuid";
@@ -38,7 +40,11 @@ const consulterResultats = new ConsulterResultatsSondage(sondages);
 const voter = new Voter(sondages, membres, ids, horloge);
 
 
-const app = await construireApp(creerSondage, consulterSondage, listerSondages, consulterResultats, voter);
+// Clés publiques d'auth-service : chargées au premier jeton, gardées en cache, rechargées si un kid est inconnu.
+const jwksUrl = process.env.JWKS_URL ?? "http://localhost:3001/.well-known/jwks.json";
+const verificateur = new VerificateurJeton(createRemoteJWKSet(new URL(jwksUrl)));
+
+const app = await construireApp(creerSondage, verificateur, consulterSondage, listerSondages, consulterResultats, voter);
 
 
 app.addHook("onClose", async () => {
