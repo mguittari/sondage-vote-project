@@ -1,3 +1,4 @@
+import { CodecCurseurSondageBase64 } from "./infrastructure/systeme/codec-curseur-sondage-base64";
 
 import pg from "pg";
 import type { AssociationRepository, MembreRepository } from "./application/ports";
@@ -32,7 +33,7 @@ const membres: MembreRepository = { appartientA: async () => true };
 
 const creerSondage = new CreerSondage(associations, sondages, ids);
 const consulterSondage = new ConsulterSondage(sondages);
-const listerSondages = new ListerSondages(sondages);
+const listerSondages = new ListerSondages(sondages, new CodecCurseurSondageBase64());
 const consulterResultats = new ConsulterResultatsSondage(sondages);
 const voter = new Voter(sondages, membres, ids, horloge);
 

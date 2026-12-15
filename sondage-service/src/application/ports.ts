@@ -5,6 +5,12 @@ export interface PositionCurseurSondage {
   id: string;
 }
 
+export interface CodecCurseurSondage {
+  encoder(position: PositionCurseurSondage): string;
+  /** Rejette un jeton invalide avec RequeteSondagesInvalide. */
+  decoder(curseur: string): PositionCurseurSondage;
+}
+
 export interface SondageRepository {
   trouverParId(id: string): Promise<Sondage | null>;
   listerParAssociation(associationId: string, après: PositionCurseurSondage | undefined, limite: number): Promise<Sondage[]>;
