@@ -9,7 +9,7 @@ const casUsageFactice = {
 };
 
 const appFactice = () =>
-  construireApp(casUsageFactice, verificateurDeTest, casUsageFactice, casUsageFactice, casUsageFactice, casUsageFactice);
+  construireApp(casUsageFactice, verificateurDeTest, casUsageFactice, casUsageFactice, casUsageFactice, casUsageFactice, casUsageFactice);
 
 describe("API", () => {
   it("GET /sante répond 200", async () => {

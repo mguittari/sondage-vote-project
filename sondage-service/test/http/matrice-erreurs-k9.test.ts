@@ -8,6 +8,7 @@ import { CreerSondage } from "../../src/application/creer-sondage";
 import { ListerSondages } from "../../src/application/lister-sondages";
 import type { SondageRepository } from "../../src/application/ports";
 import { Voter } from "../../src/application/voter";
+import { CloturerSondage } from "../../src/application/cloturer-sondage";
 import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
 import { Sondage } from "../../src/domain/sondage";
 import { construireApp } from "../../src/infrastructure/http/app";
@@ -54,6 +55,7 @@ async function appAvec(sondages: SondageRepository) {
     new ListerSondages(sondages, new CodecCurseurSondageBase64()),
     new ConsulterResultatsSondage(sondages),
     new Voter(sondages, { appartientA: async () => true }, ids, { maintenant: () => maintenant }),
+    new CloturerSondage(sondages, { maintenant: () => maintenant }),
   );
 }
 

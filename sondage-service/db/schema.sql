@@ -9,8 +9,13 @@ CREATE TABLE IF NOT EXISTS sondages (
   association_id VARCHAR(64)  NOT NULL,
   createur_id    VARCHAR(64)  NOT NULL,
   version        INTEGER      NOT NULL DEFAULT 0,
+  clos_le        TIMESTAMPTZ  NULL,  -- clôture anticipée ; NULL tant que le sondage est ouvert
   CHECK (debut < fin)
 );
+
+-- Bases créées avant la clôture : ajoute la colonne sans perdre les données
+-- (docker exec -i <conteneur postgres> psql -U app -d sondage < sondage-service/db/schema.sql).
+ALTER TABLE sondages ADD COLUMN IF NOT EXISTS clos_le TIMESTAMPTZ NULL;
 
 CREATE INDEX IF NOT EXISTS sondages_association_debut_id_idx
   ON sondages (association_id, debut DESC, id DESC);

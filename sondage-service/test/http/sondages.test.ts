@@ -5,6 +5,7 @@ import { ConsulterSondage } from "../../src/application/consulter-sondage";
 import { CreerSondage } from "../../src/application/creer-sondage";
 import { ListerSondages } from "../../src/application/lister-sondages";
 import { Voter } from "../../src/application/voter";
+import { CloturerSondage } from "../../src/application/cloturer-sondage";
 import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
 import { Sondage } from "../../src/domain/sondage";
 import { construireApp } from "../../src/infrastructure/http/app";
@@ -59,6 +60,7 @@ async function contexte(avecVote = false) {
     listerSondages,
     consulterResultats,
     voter,
+    new CloturerSondage(sondages, { maintenant: () => maintenant }),
   );
   return { app, sondages, headers: bearer(await jeton({ sub: "membre-1" })) };
 }

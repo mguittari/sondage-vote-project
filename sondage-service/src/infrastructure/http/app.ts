@@ -6,8 +6,9 @@ import { CreerSondage } from "../../application/creer-sondage";
 import { ConsulterSondage } from "../../application/consulter-sondage";
 import { ListerSondages } from "../../application/lister-sondages";
 import { ConsulterResultatsSondage } from "../../application/consulter-resultats-sondage";
-import { MembreRequis, Voter } from "../../application/voter";
-import { RoleInsuffisant, type Demandeur } from "../../application/demandeur";
+import { Voter } from "../../application/voter";
+import { CloturerSondage } from "../../application/cloturer-sondage";
+import type { Demandeur } from "../../application/demandeur";
 import type { Sondage } from "../../domain/sondage";
 import { PeriodeSondage } from "../../domain/PeriodeSondage";
 import { JetonInvalide, type VerificateurJeton } from "../auth/verificateur-jeton";
@@ -41,13 +42,14 @@ function representer(sondage: Sondage) {
     },
     associationId: sondage.associationId,
     createurId: sondage.createurId,
+    closLe: sondage.closLe?.toISOString() ?? null,
   };
 }
 
 // Adapter HTTP entrant : il traduit HTTP <-> cas d'usage, rien de plus.
 // Les routes n'interceptent aucune erreur et ne choisissent aucun statut d'erreur :
-// toute erreur remonte au gestionnaire unique (gestionnaire-erreurs.ts), sauf les refus
-// d'accès (401 et 403), traités dans le bloc des routes protégées.
+// toute erreur remonte au gestionnaire unique (gestionnaire-erreurs.ts), sauf le jeton
+// invalide (401 et WWW-Authenticate), traité dans le bloc des routes protégées.
 export async function construireApp(
   creerSondage: Pick<CreerSondage, "executer">,
   verificateur: Pick<VerificateurJeton, "verifier">,
@@ -55,6 +57,7 @@ export async function construireApp(
   listerSondages: Pick<ListerSondages, "executer">,
   consulterResultats: Pick<ConsulterResultatsSondage, "executer">,
   voter: Pick<Voter, "executer">,
+  cloturerSondage: Pick<CloturerSondage, "executer">,
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
 
@@ -81,9 +84,7 @@ export async function construireApp(
         reply.header("WWW-Authenticate", "Bearer");
         return refus(401, "jeton-invalide", "Jeton invalide", erreur.message);
       }
-      if (erreur instanceof RoleInsuffisant) return refus(403, erreur.code, "Rôle insuffisant", erreur.message);
-      if (erreur instanceof MembreRequis) return refus(403, erreur.code, "Membre requis", erreur.message);
-      throw erreur; // remonte au gestionnaire unique
+      throw erreur; // remonte au gestionnaire unique : les 403 métier sont dans sa table
     });
 
     protege.get("/sondages", async (request, reply) => {
@@ -132,6 +133,13 @@ export async function construireApp(
           options: vote.options,
           le: vote.le.toISOString(),
         });
+    });
+
+    // Action sur la ressource, sans corps : le demandeur vient du jeton, la date de l'horloge.
+    protege.post("/sondages/:id/cloture", async (request, reply) => {
+      const { id } = valider(SchemaParametresSondage, request.params);
+      const sondage = await cloturerSondage.executer(id, request.demandeur);
+      return reply.status(200).send(representer(sondage));
     });
   });
 

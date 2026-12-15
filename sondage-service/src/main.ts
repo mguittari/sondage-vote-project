@@ -8,6 +8,7 @@ import { ConsulterSondage } from "./application/consulter-sondage";
 import { ListerSondages } from "./application/lister-sondages";
 import { ConsulterResultatsSondage } from "./application/consulter-resultats-sondage";
 import { Voter } from "./application/voter";
+import { CloturerSondage } from "./application/cloturer-sondage";
 import { VerificateurJeton } from "./infrastructure/auth/verificateur-jeton";
 import { construireApp } from "./infrastructure/http/app";
 import { SondageRepositoryPostgres } from "./infrastructure/postgres/sondage-repository-postgres";
@@ -38,13 +39,14 @@ const consulterSondage = new ConsulterSondage(sondages);
 const listerSondages = new ListerSondages(sondages, new CodecCurseurSondageBase64());
 const consulterResultats = new ConsulterResultatsSondage(sondages);
 const voter = new Voter(sondages, membres, ids, horloge);
+const cloturerSondage = new CloturerSondage(sondages, horloge);
 
 
 // Clés publiques d'auth-service : chargées au premier jeton, gardées en cache, rechargées si un kid est inconnu.
 const jwksUrl = process.env.JWKS_URL ?? "http://localhost:3001/.well-known/jwks.json";
 const verificateur = new VerificateurJeton(createRemoteJWKSet(new URL(jwksUrl)));
 
-const app = await construireApp(creerSondage, verificateur, consulterSondage, listerSondages, consulterResultats, voter);
+const app = await construireApp(creerSondage, verificateur, consulterSondage, listerSondages, consulterResultats, voter, cloturerSondage);
 
 
 app.addHook("onClose", async () => {

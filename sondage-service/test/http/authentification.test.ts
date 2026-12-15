@@ -19,7 +19,7 @@ const inutilise = { executer: async (): Promise<never> => { throw new Error("inu
 
 async function creer(headers: Record<string, string>, corps: object = payload, verificateur = verificateurDeTest) {
   const creerSondage = new CreerSondage({ existe: async () => true }, new SondageRepositoryMemoire(), { nouveau: () => "s-1" });
-  const app = await construireApp(creerSondage, verificateur, inutilise, inutilise, inutilise, inutilise);
+  const app = await construireApp(creerSondage, verificateur, inutilise, inutilise, inutilise, inutilise, inutilise);
   return app.inject({ method: "POST", url: "/sondages", headers, payload: corps });
 }
 
@@ -56,7 +56,7 @@ describe("Authentification", () => {
 
   it("403 : vote d'un demandeur qui n'est pas membre de l'association", async () => {
     const voter = { executer: async (): Promise<never> => { throw new MembreRequis(); } };
-    const app = await construireApp(inutilise, verificateurDeTest, inutilise, inutilise, inutilise, voter);
+    const app = await construireApp(inutilise, verificateurDeTest, inutilise, inutilise, inutilise, voter, inutilise);
     const r = await app.inject({
       method: "POST",
       url: "/sondages/11111111-1111-4111-8111-111111111111/votes",
@@ -86,7 +86,7 @@ describe("Authentification", () => {
   });
 
   it("laisse /sante accessible sans jeton", async () => {
-    const app = await construireApp(inutilise, verificateurDeTest, inutilise, inutilise, inutilise, inutilise);
+    const app = await construireApp(inutilise, verificateurDeTest, inutilise, inutilise, inutilise, inutilise, inutilise);
     expect((await app.inject("/sante")).statusCode).toBe(200);
   });
 });
