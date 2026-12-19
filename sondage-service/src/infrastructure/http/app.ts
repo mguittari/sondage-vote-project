@@ -13,6 +13,8 @@ import type { Sondage } from "../../domain/sondage";
 import { PeriodeSondage } from "../../domain/PeriodeSondage";
 import { JetonInvalide, type VerificateurJeton } from "../auth/verificateur-jeton";
 import { enregistrerGestionnaireErreurs, TYPE_BASE } from "./gestionnaire-erreurs";
+import { limiterDebit } from "./limiter-debit";
+import type { LimiteurDebit } from "./limiteur-debit";
 import { calculerEtag, etagCorrespond } from "./etag";
 import {
   SchemaListeSondagesQuery,
@@ -59,6 +61,7 @@ export async function construireApp(
   consulterResultats: Pick<ConsulterResultatsSondage, "executer">,
   voter: Pick<Voter, "executer">,
   cloturerSondage: Pick<CloturerSondage, "executer">,
+  limiteurApi: LimiteurDebit,
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
 
@@ -72,6 +75,8 @@ export async function construireApp(
   // Toute route déclarée dans ce bloc exige un jeton valide, vérifié avant même de lire le corps.
   app.decorateRequest("demandeur", null as unknown as Demandeur);
   await app.register(async (protege) => {
+    // Avant la vérification du jeton : les 401 comptent aussi.
+    protege.addHook("onRequest", limiterDebit(limiteurApi));
     protege.addHook("onRequest", async (request) => {
       request.demandeur = await verificateur.verifier(request.headers.authorization);
     });
@@ -119,7 +124,7 @@ export async function construireApp(
       const { id } = valider(SchemaParametresSondage, request.params);
       const resultats = await consulterResultats.executer(id);
       // Cache HTTP : le client garde sa copie mais revalide à chaque fois (no-cache).
-      // Si son ETag est encore le bon, 304 sans corps : seuls les en-têtes transitent.
+      // Si son ETag est encore le bon, 304 sans corps : seuls les en-têtes transiten
       const corps = JSON.stringify(resultats);
       const etag = calculerEtag(corps);
       reply.header("ETag", etag).header("Cache-Control", "no-cache");

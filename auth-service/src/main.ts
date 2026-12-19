@@ -1,3 +1,4 @@
+import { Redis } from "ioredis";
 import pg from "pg";
 import { Connecter, Deconnecter, DelivreurJetons, Inscrire, Rafraichir } from "./application/cas-usage";
 import { HacheurArgon2 } from "./infrastructure/crypto/argon2";
@@ -5,6 +6,7 @@ import { FabriqueJetonOpaqueSha256 } from "./infrastructure/crypto/jeton-opaque"
 import { EmetteurJwtRs256 } from "./infrastructure/crypto/jwt";
 import { construireApp } from "./infrastructure/http/app";
 import { RefreshTokenRepositoryPostgres, UtilisateurRepositoryPostgres } from "./infrastructure/postgres/repositories-postgres";
+import { LimiteurDebitRedis } from "./infrastructure/redis/limiteur-debit-redis";
 import { GenerateurUuid, HorlogeSysteme, RolesParConfiguration } from "./infrastructure/systeme/systeme";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -18,6 +20,8 @@ const opaques = new FabriqueJetonOpaqueSha256();
 const emetteur = await EmetteurJwtRs256.generer({ emetteur: "auth-service", audience: "sondage-service" });
 const jetons = new DelivreurJetons(emetteur, opaques, refresh, ids);
 
+const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379");
+
 const app = await construireApp(
   {
     inscrire: new Inscrire(utilisateurs, hacheur, ids, new RolesParConfiguration(process.env.ROLES_ADMIN)),
@@ -26,6 +30,7 @@ const app = await construireApp(
     deconnecter: new Deconnecter(opaques, refresh, horloge),
   },
   () => emetteur.jwks(),
+  new LimiteurDebitRedis(redis, "connexion", Number(process.env.LIMITE_CONNEXION_PAR_MINUTE ?? 5), 60_000),
 );
 
 await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 3001) });

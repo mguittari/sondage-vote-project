@@ -4,6 +4,7 @@ import { PublieurEvenementsRabbitmq } from "./infrastructure/rabbitmq/publieur-e
 
 import { CacheRedis } from "./infrastructure/cache/cache-redis";
 import { ConsulterResultatsEnCache } from "./infrastructure/cache/consulter-resultats-en-cache";
+import { LimiteurDebitRedis } from "./infrastructure/redis/limiteur-debit-redis";
 import { SondageRepositoryInvalidant } from "./infrastructure/cache/sondage-repository-invalidant";
 
 import { createRemoteJWKSet } from "jose";
@@ -36,10 +37,9 @@ const cacheActif = process.env.CACHE_RESULTATS !== "off";
 const ttlResultats = Number(process.env.CACHE_RESULTATS_TTL_SECONDES ?? 60);
 // enableOfflineQueue: false : si Redis est injoignable, la commande échoue tout de suite
 // au lieu d'attendre ; la lecture repart alors vers la base.
-const redis = cacheActif
-  ? new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { enableOfflineQueue: false, maxRetriesPerRequest: 1 })
-  : null;
-const cache = redis ? new CacheRedis(redis) : null;
+const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { enableOfflineQueue: false, maxRetriesPerRequest: 1 });
+const cache = cacheActif ? new CacheRedis(redis) : null;
+const limiteurApi = new LimiteurDebitRedis(redis, "api", Number(process.env.LIMITE_API_PAR_MINUTE ?? 300), 60_000);
 
 const sondagesPostgres = new SondageRepositoryPostgres(pool);
 // Toutes les écritures (vote, clôture, création) passent par le décorateur qui invalide le cache.
@@ -68,15 +68,15 @@ const cloturerSondage = new CloturerSondage(sondages, publieur, ids, horloge);
 const jwksUrl = process.env.JWKS_URL ?? "http://localhost:3001/.well-known/jwks.json";
 const verificateur = new VerificateurJeton(createRemoteJWKSet(new URL(jwksUrl)));
 
-const app = await construireApp(creerSondage, verificateur, consulterSondage, listerSondages, consulterResultats, voter, cloturerSondage);
+const app = await construireApp(creerSondage, verificateur, consulterSondage, listerSondages, consulterResultats, voter, cloturerSondage, limiteurApi);
 
 
 app.log.info(cacheActif ? `Cache des résultats actif (TTL ${ttlResultats} s)` : "Cache des résultats désactivé");
-redis?.on("error", erreur => app.log.warn({ err: erreur }, "Redis indisponible : lecture depuis la base"));
+redis.on("error", erreur => app.log.warn({ err: erreur }, "Redis indisponible : lecture depuis la base"));
 
 app.addHook("onClose", async () => {
   await pool.end();
-  redis?.disconnect();
+  redis.disconnect();
 });
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {

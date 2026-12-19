@@ -12,6 +12,7 @@ import { Sondage } from "../../src/domain/sondage";
 import { construireApp } from "../../src/infrastructure/http/app";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
 import { bearer, jeton, verificateurDeTest } from "./jetons-de-test";
+import { limiteurDeTest } from "./limiteur-de-test";
 
 const maintenant = new Date("2026-12-14T12:00:00Z");
 const idSondage = "11111111-1111-4111-8111-111111111111";
@@ -66,6 +67,7 @@ async function contexte(avecVote = false) {
     consulterResultats,
     voter,
     cloturerSondage,
+    limiteurDeTest(),
   );
   return { app, sondages, headers: bearer(await jeton({ sub: "membre-1" })) };
 }

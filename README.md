@@ -211,6 +211,8 @@ avec un jeton admin valide.
 avec la nouvelle valeur (vérifier avec `docker compose logs sondage-service | Select-String "Cache"`).
 
 ```powershell
+# Relever les limites de débit (5 connexions et 300 requêtes API par minute et par IP), sinon 429
+$env:LIMITE_CONNEXION_PAR_MINUTE = "1000"; $env:LIMITE_API_PAR_MINUTE = "1000000"; docker compose up -d
 # Sans cache applicatif
 $env:CACHE_RESULTATS = "off"; docker compose up -d sondage-service
 & "C:\Program Files\Git\bin\bash.exe" scripts/mesurer-resultats.sh
@@ -219,9 +221,11 @@ Remove-Item Env:CACHE_RESULTATS; docker compose up -d sondage-service
 & "C:\Program Files\Git\bin\bash.exe" scripts/mesurer-resultats.sh
 # Revalidation : chaque requête envoie If-None-Match avec l'ETag courant
 $env:REVALIDATION = "1"; & "C:\Program Files\Git\bin\bash.exe" scripts/mesurer-resultats.sh; Remove-Item Env:REVALIDATION
+# Remettre les limites normales
+Remove-Item Env:LIMITE_CONNEXION_PAR_MINUTE, Env:LIMITE_API_PAR_MINUTE; docker compose up -d
 ```
 
-En bash : `CACHE_RESULTATS=off docker compose up -d sondage-service`, puis `bash scripts/mesurer-resultats.sh`
+En bash : `export LIMITE_CONNEXION_PAR_MINUTE=1000 LIMITE_API_PAR_MINUTE=1000000`, `CACHE_RESULTATS=off docker compose up -d sondage-service`, puis `bash scripts/mesurer-resultats.sh`
 (`REVALIDATION=1 bash scripts/mesurer-resultats.sh` pour la revalidation).
 
 Le script inscrit un admin et 20 membres, crée un sondage, fait voter les membres
@@ -239,7 +243,7 @@ Lecture : l'ETag ne coûte presque rien (1 369 → 1 335 req/s, dans la variatio
 l'autre). Le cache-aside multiplie le débit par ~2,5 et divise la p99 par ~1,6 : on remplace trois
 requêtes PostgreSQL par un `GET` Redis. La revalidation ajoute peu côté serveur (les résultats sont
 toujours lus pour calculer l'ETag), mais divise par ~2,4 les octets envoyés et resserre la p99.
-Le limiteur n'existe pas encore : aucune réponse 429.
+Mesures faites avant l'ajout du limiteur : aucune réponse 429.
 
 ## TP-05 – Partie B : événement SondageClos
 
@@ -342,5 +346,5 @@ ensuite été redémarré avec le taux normal de 0.3.
   après succès, sans rendre atomiques les effets journalisés et l'inscription au registre.
 - Les « publications » des résultats et les notifications du worker sont des lignes de
   log. Aucun service de notification ni stockage de résultats calculés n'est branché.
-- Redis figure dans Compose, mais aucun cache de résultats ni limiteur de débit n'est
-  branché au service sondage. La partie TP-06 présente uniquement la mesure initiale.
+- Le cache des résultats et les limiteurs de débit (`POST /auth/connexion` et `/sondages…`)
+  utilisent Redis : s'il est indisponible, les routes limitées échouent.

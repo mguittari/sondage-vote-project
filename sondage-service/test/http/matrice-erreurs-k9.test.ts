@@ -16,6 +16,7 @@ import { PublieurEvenementsMemoire } from "../../src/infrastructure/memoire/publ
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
 import { CodecCurseurSondageBase64 } from "../../src/infrastructure/systeme/codec-curseur-sondage-base64";
 import { bearer, jeton, verificateurDeTest } from "./jetons-de-test";
+import { limiteurDeTest } from "./limiteur-de-test";
 
 const TYPE = "https://exemple.fr/problemes/";
 const maintenant = new Date("2026-12-14T12:00:00Z");
@@ -58,6 +59,7 @@ async function appAvec(sondages: SondageRepository) {
     new ConsulterResultatsSondage(sondages),
     new Voter(sondages, { appartientA: async () => true }, ids, { maintenant: () => maintenant }),
     new CloturerSondage(sondages, new PublieurEvenementsMemoire(), { nouveau: () => "evenement-1" }, { maintenant: () => maintenant }),
+    limiteurDeTest(),
   );
 }
 

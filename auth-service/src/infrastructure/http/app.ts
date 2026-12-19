@@ -12,6 +12,8 @@ import {
   RefreshInvalide,
   ReutilisationDetectee,
 } from "../../domain/modele";
+import { limiterDebit } from "./limiter-debit";
+import type { LimiteurDebit } from "./limiteur-debit";
 import { EntreeInvalide, SchemaConnexion, SchemaInscription, SchemaRefresh, valider } from "./schemas";
 
 export interface CasUsageAuth {
@@ -33,7 +35,11 @@ const STATUTS = new Map<Function, number>([
 const CONTRAT = fileURLToPath(new URL("../../../openapi.yaml", import.meta.url));
 
 /** Construit l'application sans la démarrer, pour la tester sans ouvrir de port. */
-export async function construireApp(cas: CasUsageAuth, jwks: () => JSONWebKeySet): Promise<FastifyInstance> {
+export async function construireApp(
+  cas: CasUsageAuth,
+  jwks: () => JSONWebKeySet,
+  limiteurConnexion: LimiteurDebit,
+): Promise<FastifyInstance> {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
   await app.register(swagger, { mode: "static", specification: { path: CONTRAT, baseDir: "" } });
   await app.register(swaggerUi, { routePrefix: "/docs" });
@@ -58,7 +64,7 @@ export async function construireApp(cas: CasUsageAuth, jwks: () => JSONWebKeySet
     return reply.code(201).send({ id: u.id, email: u.email.valeur, role: u.role });
   });
 
-  app.post("/auth/connexion", async (req, reply) => {
+  app.post("/auth/connexion", { onRequest: limiterDebit(limiteurConnexion) }, async (req, reply) => {
     const jetons = await cas.connecter.executer(valider(SchemaConnexion, req.body));
     return reply.header("Cache-Control", "no-store").send(jetons);
   });
