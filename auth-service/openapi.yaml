@@ -57,6 +57,7 @@ paths:
         "400": { $ref: "#/components/responses/Probleme" }
         "401": { $ref: "#/components/responses/Probleme" }
         "422": { $ref: "#/components/responses/Probleme" }
+        "429": { $ref: "#/components/responses/TropDeRequetes" }
   /auth/rafraichissement:
     post:
       tags: [auth]
@@ -113,6 +114,21 @@ components:
   responses:
     Probleme:
       description: Erreur au format Problem Details (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Probleme" }
+    TropDeRequetes:
+      description: Trop de connexions depuis cette adresse IP (`trop-de-requetes`), 5 par minute par défaut
+      headers:
+        Retry-After:
+          description: Secondes à attendre avant la prochaine fenêtre
+          schema: { type: integer, minimum: 1 }
+        RateLimit-Limit:
+          description: Nombre de requêtes autorisées par minute et par IP
+          schema: { type: integer, minimum: 0 }
+        RateLimit-Remaining:
+          description: Requêtes restantes dans la fenêtre
+          schema: { type: integer, minimum: 0 }
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Probleme" }

@@ -124,7 +124,7 @@ export async function construireApp(
       const { id } = valider(SchemaParametresSondage, request.params);
       const resultats = await consulterResultats.executer(id);
       // Cache HTTP : le client garde sa copie mais revalide à chaque fois (no-cache).
-      // Si son ETag est encore le bon, 304 sans corps : seuls les en-têtes transiten
+      // Si son ETag est encore le bon, 304 sans corps : seuls les en-têtes transitent.
       const corps = JSON.stringify(resultats);
       const etag = calculerEtag(corps);
       reply.header("ETag", etag).header("Cache-Control", "no-cache");
