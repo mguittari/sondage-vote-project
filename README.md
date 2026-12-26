@@ -15,7 +15,7 @@ présents dans ce dépôt constituent l'état actuel du projet.
 | TP-03 — erreurs | Validation des entrées avec Zod, inventaire des erreurs, traduction centralisée en Problem Details et tests de la matrice d'erreurs | `sondage-service/src/infrastructure/http`, `sondage-service/test/http` |
 | TP-04 — authentification | Inscription, connexion, JWT RS256, JWKS, refresh tokens opaques à rotation, déconnexion, contrôle du rôle admin et identité du votant issue du jeton | `auth-service`, `sondage-service/src/infrastructure/auth`, `TP-04_Bruno.yml` |
 | TP-05 — événements | Clôture et publication de `SondageClos`, worker de calcul avec reprises et file de rejet, registre d'idempotence, événement `SondagePublie` et notification simulée | `sondage-service/src/application/evenements`, `contrats/evenements`, `worker` |
-| TP-06 — mesure initiale | Mesure de référence de la lecture des résultats, avant ajout d'un cache ou d'un limiteur | `scripts/mesurer-resultats.sh`, section « Mesures de performance » |
+| TP-06 — performance et limitation | Mesures avant et après, limiteur de débit partagé dans Redis (5 connexions et 300 requêtes API par minute et par IP, sinon `429`), ETag et `304` sur les résultats, cache-aside Redis invalidé à chaque écriture | `scripts`, `*/src/infrastructure/redis`, `sondage-service/src/infrastructure/cache`, `docs/adr/0003-cache-des-resultats.md`, `TP-06_Bruno.yml` |
 
 ## Architecture et décisions
 
@@ -36,8 +36,9 @@ Client ──HTTP──> auth-service ──PostgreSQL──> base auth
 Le sondage ne conserve que `associationId` ; la vérification d'existence et d'appartenance
 relève des cas d'usage. La liste est paginée par curseur sur `(debut, id)` décroissant,
 avec un index correspondant. Les motivations et conséquences sont détaillées dans
-[`docs/adr/0001-pagination-par-curseur.md`](docs/adr/0001-pagination-par-curseur.md) et
-[`docs/adr/0002-association-par-identifiant.md`](docs/adr/0002-association-par-identifiant.md).
+[`docs/adr/0001-pagination-par-curseur.md`](docs/adr/0001-pagination-par-curseur.md),
+[`docs/adr/0002-association-par-identifiant.md`](docs/adr/0002-association-par-identifiant.md) et
+[`docs/adr/0003-cache-des-resultats.md`](docs/adr/0003-cache-des-resultats.md).
 Le contrat HTTP est dans les deux fichiers `openapi.yaml` ; les contrats d'événements JSON
 Schema et leurs paramètres de transport sont dans `contrats/evenements`.
 
@@ -246,6 +247,17 @@ requêtes PostgreSQL par un `GET` Redis. La revalidation ajoute peu côté serve
 toujours lus pour calculer l'ETag), mais divise par ~2,4 les octets envoyés et resserre la p99.
 Mesures faites avant l'ajout du limiteur : aucune réponse 429.
 
+## Vérification du limiteur de débit (TP-06)
+
+Essai complet du 2026-12-26, stack lancée par `docker compose up -d --build` et requêtes de
+`TP-06_Bruno.yml` : la requête « Connexion ratée », envoyée six fois en moins d'une minute, répond
+cinq fois `401`, puis `429`.
+
+Le `429` est au format Problem Details (`trop-de-requetes`), avec `Retry-After`,
+`RateLimit-Limit` et `RateLimit-Remaining`. `/sante` et `/docs` ne sont pas limitées.
+Les tests `limiteur-debit-redis.test.ts` des deux services vérifient, contre un vrai Redis, le
+compteur partagé entre deux instances et le respect de la limite par des requêtes simultanées.
+
 ## TP-05 – Partie B : événement SondageClos
 
 Le cas d'usage `CloturerSondage` autorise le créateur du sondage et les administrateurs à le clôturer
@@ -348,4 +360,14 @@ ensuite été redémarré avec le taux normal de 0.3.
 - Les « publications » des résultats et les notifications du worker sont des lignes de
   log. Aucun service de notification ni stockage de résultats calculés n'est branché.
 - Le cache des résultats et les limiteurs de débit (`POST /auth/connexion` et `/sondages…`)
-  utilisent Redis : s'il est indisponible, les routes limitées échouent.
+  utilisent Redis : s'il est indisponible, les routes limitées répondent `500`. Le cache seul
+  saurait se replier sur PostgreSQL, mais le limiteur refuse la requête avant.
+- Le limiteur compte par adresse IP : les personnes qui partagent une même adresse (réseau de
+  l'école, par exemple) partagent aussi la limite. Derrière un proxy, tous les clients auraient
+  l'adresse du proxy, car `trustProxy` n'est pas configuré.
+- Le limiteur utilise une fenêtre fixe : en envoyant ses requêtes à la fin d'une fenêtre puis au
+  début de la suivante, un client peut atteindre brièvement deux fois la limite.
+- Une lecture concurrente d'un vote peut remettre d'anciens résultats en cache, pendant 60 s au
+  plus (voir l'ADR 0003).
+- Les mesures de performance datent d'avant le limiteur et n'ont été prises qu'une fois par
+  scénario ; elles restent à refaire avec le limiteur en place.
