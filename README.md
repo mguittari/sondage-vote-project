@@ -112,7 +112,7 @@ Contrat complet : `sondage-service/openapi.yaml`, servi sur http://localhost:300
 | `POST` | `/sondages/{id}/votes` | Voter | 201 + `Location` | 400, 404, 409, 422, 500 |
 | `POST` | `/sondages/{id}/cloture` | Clôturer le sondage | 200 | 400, 403, 404, 409, 500 |
 
-Les routes `/sondages…` exigent aussi un JWT valide (`401`). La création exige le rôle
+Les routes `/sondages…` sont limitées par minute et par IP (`429`) et exigent un JWT valide (`401`). La création exige le rôle
 `admin` (`403`) ; le vote et la clôture appliquent leurs règles d'autorisation (`403`).
 
 Toute autre route répond `404` (`route-inconnue`). Toutes les erreurs sont au format Problem
@@ -149,6 +149,7 @@ Details (RFC 9457), `Content-Type: application/problem+json`, avec un `type` sta
 | `sondage-deja-clos`, `conflit-ecriture` | 409 | `POST /sondages/{id}/cloture` |
 | `question-vide`, `options-insuffisantes`, `options-en-double`, `periode-invalide`, `association-introuvable` | 422 | `POST /sondages` |
 | `bulletin-vide`, `option-inconnue`, `choix-en-double`, `choix-unique-depasse` | 422 | `POST /sondages/{id}/votes` |
+| `trop-de-requetes` (limite par minute et par IP, avec `Retry-After`) | 429 | Toutes les routes `/sondages…` ; `POST /auth/connexion` (service d'authentification) |
 | `erreur-interne` (toute erreur inattendue, journalisée côté serveur, sans détail dans la réponse) | 500 | Toutes les routes métier |
 
 - **400 ou 422 ?** 400 si la forme est mauvaise (`debut: "hier"`) ; 422 si la requête est bien

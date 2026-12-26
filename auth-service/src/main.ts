@@ -20,7 +20,9 @@ const opaques = new FabriqueJetonOpaqueSha256();
 const emetteur = await EmetteurJwtRs256.generer({ emetteur: "auth-service", audience: "sondage-service" });
 const jetons = new DelivreurJetons(emetteur, opaques, refresh, ids);
 
-const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379");
+// enableOfflineQueue: false : si Redis est injoignable, la connexion échoue tout de suite (500)
+// au lieu d'attendre ; on préfère refuser une connexion plutôt que la laisser passer sans limite.
+const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { enableOfflineQueue: false, maxRetriesPerRequest: 1 });
 
 const app = await construireApp(
   {
@@ -32,5 +34,7 @@ const app = await construireApp(
   () => emetteur.jwks(),
   new LimiteurDebitRedis(redis, "connexion", Number(process.env.LIMITE_CONNEXION_PAR_MINUTE ?? 5), 60_000),
 );
+
+redis.on("error", erreur => app.log.warn({ err: erreur }, "Redis indisponible : connexions refusées"));
 
 await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 3001) });

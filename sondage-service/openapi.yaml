@@ -58,6 +58,7 @@ paths:
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "403": { $ref: "#/components/responses/NonAutorise" }
         "422": { $ref: "#/components/responses/RegleMetier" }
+        "429": { $ref: "#/components/responses/TropDeRequetes" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
     get:
       tags: [sondages]
@@ -91,6 +92,7 @@ paths:
                     $ref: "#/components/schemas/ProchainCurseur"
         "400": { $ref: "#/components/responses/EntreeInvalide" }
         "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "429": { $ref: "#/components/responses/TropDeRequetes" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}:
     get:
@@ -108,6 +110,7 @@ paths:
         "400": { $ref: "#/components/responses/EntreeInvalide" }
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "404": { $ref: "#/components/responses/Introuvable" }
+        "429": { $ref: "#/components/responses/TropDeRequetes" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/resultats:
     get:
@@ -146,6 +149,7 @@ paths:
         "400": { $ref: "#/components/responses/EntreeInvalide" }
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "404": { $ref: "#/components/responses/Introuvable" }
+        "429": { $ref: "#/components/responses/TropDeRequetes" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/votes:
     post:
@@ -175,6 +179,7 @@ paths:
         "404": { $ref: "#/components/responses/Introuvable" }
         "409": { $ref: "#/components/responses/Conflit" }
         "422": { $ref: "#/components/responses/RegleMetier" }
+        "429": { $ref: "#/components/responses/TropDeRequetes" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
   /sondages/{id}/cloture:
     post:
@@ -198,6 +203,7 @@ paths:
         "403": { $ref: "#/components/responses/NonAutorise" }
         "404": { $ref: "#/components/responses/Introuvable" }
         "409": { $ref: "#/components/responses/Conflit" }
+        "429": { $ref: "#/components/responses/TropDeRequetes" }
         "500": { $ref: "#/components/responses/ErreurInterne" }
 components:
   securitySchemes:
@@ -294,6 +300,21 @@ components:
             status: 422
             detail: L'option « Marseille » n'existe pas dans ce sondage
             instance: /sondages/11111111-1111-4111-8111-111111111111/votes
+    TropDeRequetes:
+      description: Trop de requêtes depuis cette adresse IP (`trop-de-requetes`), 300 par minute par défaut.
+      headers:
+        Retry-After:
+          description: Secondes à attendre avant la prochaine fenêtre
+          schema: { type: integer, minimum: 1 }
+        RateLimit-Limit:
+          description: Nombre de requêtes autorisées par minute et par IP
+          schema: { type: integer, minimum: 0 }
+        RateLimit-Remaining:
+          description: Requêtes restantes dans la fenêtre
+          schema: { type: integer, minimum: 0 }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Probleme" }
     ErreurInterne:
       description: Erreur inattendue, journalisée côté serveur ; aucun détail interne n'est renvoyé.
       content:
