@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { construireApp } from "../../src/infrastructure/http/app";
 import { verificateurDeTest } from "./jetons-de-test";
+import { limiteurDeTest } from "./limiteur-de-test";
 
 const casUsageFactice = {
   executer: async (): Promise<never> => {
@@ -9,7 +10,7 @@ const casUsageFactice = {
 };
 
 const appFactice = () =>
-  construireApp(casUsageFactice, verificateurDeTest, casUsageFactice, casUsageFactice, casUsageFactice, casUsageFactice, casUsageFactice);
+  construireApp(casUsageFactice, verificateurDeTest, casUsageFactice, casUsageFactice, casUsageFactice, casUsageFactice, casUsageFactice, limiteurDeTest());
 
 describe("API", () => {
   it("GET /sante répond 200", async () => {

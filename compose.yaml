@@ -32,9 +32,12 @@ services:
     environment:
       DATABASE_URL: postgres://app:app@postgres:5432/auth
       ROLES_ADMIN: admin@exemple.fr
+      REDIS_URL: redis://redis:6379
+      LIMITE_CONNEXION_PAR_MINUTE: ${LIMITE_CONNEXION_PAR_MINUTE:-5}
     ports: [ "3001:3001" ]
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_started }
 
   # Service métier : dans n'importe quel langage, construit par son Dockerfile (voir README,
   # « Contrat d'intégration »).
@@ -45,6 +48,7 @@ services:
       JWKS_URL: http://auth-service:3001/.well-known/jwks.json
       AMQP_URL: amqp://guest:guest@rabbitmq:5672/
       REDIS_URL: redis://redis:6379
+      LIMITE_API_PAR_MINUTE: ${LIMITE_API_PAR_MINUTE:-300}
       # Cache des résultats (TP-06) : CACHE_RESULTATS=off docker compose up -d sondage-service pour mesurer sans.
       CACHE_RESULTATS: ${CACHE_RESULTATS:-on}
       CACHE_RESULTATS_TTL_SECONDES: ${CACHE_RESULTATS_TTL_SECONDES:-60}

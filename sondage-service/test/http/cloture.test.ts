@@ -9,6 +9,7 @@ import { construireApp } from "../../src/infrastructure/http/app";
 import { PublieurEvenementsMemoire } from "../../src/infrastructure/memoire/publieur-evenements-memoire";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
 import { bearer, jeton, verificateurDeTest } from "./jetons-de-test";
+import { limiteurDeTest } from "./limiteur-de-test";
 
 const TYPE = "https://exemple.fr/problemes/";
 const maintenant = new Date("2026-12-14T12:00:00Z");
@@ -35,6 +36,7 @@ async function contexte() {
     inutilise, verificateurDeTest, new ConsulterSondage(sondages), inutilise, inutilise,
     new Voter(sondages, { appartientA: async () => true }, ids, horloge),
     new CloturerSondage(sondages, new PublieurEvenementsMemoire(), { nouveau: () => "evenement-1" }, horloge),
+    limiteurDeTest(),
   );
   return { app, sondages };
 }

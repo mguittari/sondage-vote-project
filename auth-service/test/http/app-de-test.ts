@@ -3,11 +3,12 @@ import { HacheurArgon2 } from "../../src/infrastructure/crypto/argon2";
 import { FabriqueJetonOpaqueSha256 } from "../../src/infrastructure/crypto/jeton-opaque";
 import { EmetteurJwtRs256 } from "../../src/infrastructure/crypto/jwt";
 import { construireApp } from "../../src/infrastructure/http/app";
+import { LimiteurDebitMemoire } from "../../src/infrastructure/memoire/limiteur-debit-memoire";
 import { RefreshTokenRepositoryMemoire, UtilisateurRepositoryMemoire } from "../../src/infrastructure/memoire/repositories-memoire";
 import { GenerateurUuid, HorlogeSysteme, RolesParConfiguration } from "../../src/infrastructure/systeme/systeme";
 
 // Même assemblage que main.ts, avec des repositories en mémoire.
-export async function appDeTest() {
+export async function appDeTest(limiteur = new LimiteurDebitMemoire(5, 60_000)) {
   const utilisateurs = new UtilisateurRepositoryMemoire();
   const hacheur = new HacheurArgon2();
   const refresh = new RefreshTokenRepositoryMemoire();
@@ -24,5 +25,6 @@ export async function appDeTest() {
       deconnecter: new Deconnecter(opaques, refresh, horloge),
     },
     () => emetteur.jwks(),
+    limiteur,
   );
 }

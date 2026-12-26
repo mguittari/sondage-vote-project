@@ -7,6 +7,7 @@ import { Sondage } from "../../src/domain/sondage";
 import { construireApp } from "../../src/infrastructure/http/app";
 import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sondage-repository-memoire";
 import { bearer, jeton, verificateurDeTest } from "./jetons-de-test";
+import { limiteurDeTest } from "./limiteur-de-test";
 
 const idSondage = "11111111-1111-4111-8111-111111111111";
 const url = `/sondages/${idSondage}/resultats`;
@@ -26,6 +27,7 @@ async function contexte() {
     inutilise, verificateurDeTest, inutilise, inutilise, new ConsulterResultatsSondage(sondages),
     new Voter(sondages, { appartientA: async () => true }, ids, { maintenant: () => maintenant }),
     inutilise,
+    limiteurDeTest(),
   );
   const headers = bearer(await jeton({ sub: "membre-1" }));
   const lire = (ifNoneMatch?: string) => app.inject({
