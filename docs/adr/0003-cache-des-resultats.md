@@ -1,6 +1,6 @@
 # ADR 0003 - Mettre en cache les résultats des sondages
 
-- Statut : proposé
+- Statut : accepté
 - Date : 2026-12-15
 
 ## Contexte
@@ -67,6 +67,8 @@ le vote et la clôture. La route calcule un ETag fort à partir de la représent
   invalidation ratée n'est pas ignorée : la requête répond une erreur `500`, alors que le vote
   est déjà enregistré en base. On préfère signaler l'erreur plutôt que de laisser croire que le
   cache est à jour ; l'entrée éventuellement restée dans Redis expire avec le TTL.
+  Depuis l'ajout du limiteur de débit, qui utilise aussi Redis, une panne de Redis fait répondre
+  `500` à la route avant la lecture du cache. Le repli sur la base ne joue donc plus.
 - À surveiller : les mesures ont été prises une seule fois par scénario, sur un poste partagé
   avec l'injecteur de charge, avec un sondage de 20 votes. Avec plus de votes, la lecture sans
   cache coûterait davantage. Il faudra remesurer quand le limiteur de débit sera en place.
