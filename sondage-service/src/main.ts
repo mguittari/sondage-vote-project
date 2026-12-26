@@ -72,7 +72,7 @@ const app = await construireApp(creerSondage, verificateur, consulterSondage, li
 
 
 app.log.info(cacheActif ? `Cache des résultats actif (TTL ${ttlResultats} s)` : "Cache des résultats désactivé");
-redis.on("error", erreur => app.log.warn({ err: erreur }, "Redis indisponible : lecture depuis la base"));
+redis.on("error", erreur => app.log.warn({ err: erreur }, "Redis indisponible : cache contourné, requêtes de l'API refusées"));
 
 app.addHook("onClose", async () => {
   await pool.end();

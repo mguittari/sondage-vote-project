@@ -19,8 +19,9 @@ export class LimiteurDebitRedis implements LimiteurDebit {
   ) {}
 
   async consommer(cle: string): Promise<DecisionDebit> {
+    // Préfixe commun (rl = rate limit) : distingue les clés de limitation des autres clés Redis, comme le cache.
     const [compteur, resteMs] = (await this.redis.eval(
-      SCRIPT, 1, `debit:${this.prefixe}:${cle}`, this.fenetreMs,
+      SCRIPT, 1, `rl_k8:${this.prefixe}:${cle}`, this.fenetreMs,
     )) as [number, number];
     return decider(this.limite, compteur, resteMs);
   }
