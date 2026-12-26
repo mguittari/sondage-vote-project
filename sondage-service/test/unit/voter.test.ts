@@ -11,7 +11,8 @@ import { SondageRepositoryMemoire } from "../../src/infrastructure/memoire/sonda
 import { HorlogeFixe, IdsSequentiels } from "./doublures";
 
 const maintenant = new Date("2026-12-05T10:00:00Z");
-const commande = { sondageId: "sondage-1", votantId: "membre-1", choix: ["Aix"] };
+const commande = { sondageId: "sondage-1", choix: ["Aix"] };
+const membre1 = { id: "membre-1", role: "membre" } as const;
 
 async function contexte(date = maintenant, avecSondage = true) {
   const sondages = new SondageRepositoryMemoire();
@@ -47,7 +48,7 @@ describe("Voter", () => {
   it("enregistre le vote d'un membre dans le sondage de son association", async () => {
     const contexteVote = await contexte();
 
-    const vote = await contexteVote.usage.executer(commande);
+    const vote = await contexteVote.usage.executer(commande, membre1);
 
     expect(vote).toEqual({
       id: "vote-001",
@@ -60,34 +61,34 @@ describe("Voter", () => {
 
   it("refuse un sondage introuvable", async () => {
     const contexteVote = await contexte(maintenant, false);
-    await expect(contexteVote.usage.executer(commande)).rejects.toThrow(SondageIntrouvable);
+    await expect(contexteVote.usage.executer(commande, membre1)).rejects.toThrow(SondageIntrouvable);
     expect(await contexteVote.sondages.trouverParId(commande.sondageId)).toBeNull();
   });
 
   it("refuse un utilisateur qui n'est pas membre de l'association", async () => {
     const contexteVote = await contexte();
     contexteVote.sansAdhesion();
-    await expect(contexteVote.usage.executer(commande)).rejects.toThrow(MembreRequis);
+    await expect(contexteVote.usage.executer(commande, membre1)).rejects.toThrow(MembreRequis);
     expect((await contexteVote.sondages.trouverParId(commande.sondageId))?.votes).toHaveLength(0);
   });
 
   it("laisse le domaine refuser un sondage fermé", async () => {
     const contexteVote = await contexte(new Date("2026-12-10T00:00:00Z"));
-    await expect(contexteVote.usage.executer(commande)).rejects.toThrow(SondageHorsPeriode);
+    await expect(contexteVote.usage.executer(commande, membre1)).rejects.toThrow(SondageHorsPeriode);
     expect((await contexteVote.sondages.trouverParId(commande.sondageId))?.votes).toHaveLength(0);
   });
 
   it("laisse le domaine refuser une option inconnue", async () => {
     const contexteVote = await contexte();
-    await expect(contexteVote.usage.executer({ ...commande, choix: ["Nice"] }))
+    await expect(contexteVote.usage.executer({ ...commande, choix: ["Nice"] }, membre1))
       .rejects.toThrow(OptionInconnue);
     expect((await contexteVote.sondages.trouverParId(commande.sondageId))?.votes).toHaveLength(0);
   });
 
   it("laisse le domaine refuser un second vote du même membre", async () => {
     const contexteVote = await contexte();
-    await contexteVote.usage.executer(commande);
-    await expect(contexteVote.usage.executer({ ...commande, choix: ["Toulon"] }))
+    await contexteVote.usage.executer(commande, membre1);
+    await expect(contexteVote.usage.executer({ ...commande, choix: ["Toulon"] }, membre1))
       .rejects.toThrow(DejaVote);
     expect((await contexteVote.sondages.trouverParId(commande.sondageId))?.votes).toHaveLength(1);
   });

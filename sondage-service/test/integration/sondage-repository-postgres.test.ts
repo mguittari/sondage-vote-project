@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { ConflitDEcriture } from "../../src/application/erreurs";
 import { PeriodeSondage } from "../../src/domain/PeriodeSondage";
-import { Sondage } from "../../src/domain/sondage";
+import { Sondage, SondageHorsPeriode } from "../../src/domain/sondage";
 import { SondageRepositoryPostgres } from "../../src/infrastructure/postgres/sondage-repository-postgres";
 
 const pool = new pg.Pool({
@@ -162,5 +162,43 @@ describe("SondageRepositoryPostgres", () => {
 
   it("renvoie une liste vide pour une association sans sondage", async () => {
     expect(await repository.listerParAssociation("association-inconnue", undefined, 100)).toEqual([]);
+  });
+
+  describe("clôture", () => {
+    it("un sondage neuf est relu ouvert", async () => {
+      const sondage = unSondage();
+      await repository.enregistrer(sondage);
+      expect((await repository.trouverParId(sondage.id))!.closLe).toBeNull();
+    });
+
+    it("persiste la date de clôture, relue par id et par la liste", async () => {
+      const sondage = unSondage();
+      await repository.enregistrer(sondage);
+
+      const charge = (await repository.trouverParId(sondage.id))!;
+      charge.clore(plusTard);
+      await repository.enregistrer(charge);
+
+      expect((await repository.trouverParId(sondage.id))!.closLe).toEqual(plusTard);
+      const [liste] = await repository.listerParAssociation("association-1", undefined, 10);
+      expect(liste.closLe).toEqual(plusTard);
+    });
+
+    it("refuse un vote calculé sur une copie lue avant la clôture", async () => {
+      const sondage = unSondage();
+      await repository.enregistrer(sondage);
+
+      const pourClore = (await repository.trouverParId(sondage.id))!;
+      const pourVoter = (await repository.trouverParId(sondage.id))!;
+      pourClore.clore(plusTard);
+      pourVoter.voter(randomUUID(), "membre-1", ["Aix"], pendant);
+
+      await repository.enregistrer(pourClore);
+      await expect(repository.enregistrer(pourVoter)).rejects.toBeInstanceOf(ConflitDEcriture);
+
+      const charge = (await repository.trouverParId(sondage.id))!;
+      expect(charge.estClos).toBe(true);
+      expect(charge.votes).toHaveLength(0);
+    });
   });
 });

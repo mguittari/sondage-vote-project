@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SondageClos",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "evenementId", "date", "sondageId", "associationId", "question", "options", "bulletins"],
+  "properties": {
+    "type": { "const": "SondageClos" },
+    "evenementId": { "type": "string", "format": "uuid" },
+    "date": { "type": "string", "format": "date-time" },
+    "sondageId": { "type": "string", "format": "uuid" },
+    "associationId": { "type": "string", "minLength": 1 },
+    "question": { "type": "string", "minLength": 1 },
+    "options": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string" } },
+    "bulletins": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["choix"],
+        "properties": {
+          "choix": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

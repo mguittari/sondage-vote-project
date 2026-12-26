@@ -1,8 +1,9 @@
 import { hash, verify } from "@node-rs/argon2";
 import type { HacheurMotDePasse } from "../../application/ports";
 
-// Argon2id, paramètres par défaut de la bibliothèque (m=19456 Kio, t=2, p=1 : recommandation OWASP).
 export class HacheurArgon2 implements HacheurMotDePasse {
+  /** Hache avec Argon2id. Le sel est inclus dans le résultat. */
   hacher(motDePasse: string) { return hash(motDePasse); }
+  /** Compare un mot de passe à son hash. */
   verifier(h: string, motDePasse: string) { return verify(h, motDePasse); }
 }

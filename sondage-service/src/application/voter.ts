@@ -1,4 +1,5 @@
 import type { Vote } from "../domain/sondage";
+import type { Demandeur } from "./demandeur";
 import { ErreurApplication, SondageIntrouvable } from "./erreurs";
 import type { GenerateurId, Horloge, MembreRepository, SondageRepository } from "./ports";
 
@@ -17,16 +18,17 @@ export class Voter {
     private readonly horloge: Horloge,
   ) {}
 
-  async executer(commande: { sondageId: string; votantId: string; choix: string[] }): Promise<Vote> {
+  /** Le votant est le demandeur : on ne peut pas voter à la place d'un autre. */
+  async executer(commande: { sondageId: string; choix: string[] }, demandeur: Demandeur): Promise<Vote> {
     const sondage = await this.sondages.trouverParId(commande.sondageId);
     if (!sondage) throw new SondageIntrouvable();
-    if (!await this.membres.appartientA(sondage.associationId, commande.votantId)) {
+    if (!await this.membres.appartientA(sondage.associationId, demandeur.id)) {
       throw new MembreRequis();
     }
 
     const vote = sondage.voter(
       this.ids.nouveau(),
-      commande.votantId,
+      demandeur.id,
       commande.choix,
       this.horloge.maintenant(),
     );

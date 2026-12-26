@@ -4,201 +4,140 @@ import swaggerUi from "@fastify/swagger-ui";
 import { fileURLToPath } from "node:url";
 import { CreerSondage } from "../../application/creer-sondage";
 import { ConsulterSondage } from "../../application/consulter-sondage";
-import { ListerSondages, RequeteSondagesInvalide } from "../../application/lister-sondages";
+import { ListerSondages } from "../../application/lister-sondages";
+import { CloturerSondage } from "../../application/cloturer-sondage";
 import { ConsulterResultatsSondage } from "../../application/consulter-resultats-sondage";
-import { Voter, MembreRequis } from "../../application/voter";
-import {
-  BulletinVide,
-  ChoixEnDouble,
-  ChoixUniqueDepasse,
-  DejaVote,
-  OptionInconnue,
-  SondageHorsPeriode,
-} from "../../domain/sondage";
-import { SondageIntrouvable } from "../../application/erreurs";
+import { Voter } from "../../application/voter";
+import type { Demandeur } from "../../application/demandeur";
+import type { Sondage } from "../../domain/sondage";
 import { PeriodeSondage } from "../../domain/PeriodeSondage";
-
+import { JetonInvalide, type VerificateurJeton } from "../auth/verificateur-jeton";
+import { enregistrerGestionnaireErreurs, TYPE_BASE } from "./gestionnaire-erreurs";
+import { limiterDebit } from "./limiter-debit";
+import type { LimiteurDebit } from "./limiteur-debit";
+import { calculerEtag, etagCorrespond } from "./etag";
+import {
+  SchemaListeSondagesQuery,
+  SchemaNouveauSondage,
+  SchemaNouveauVote,
+  SchemaParametresSondage,
+  valider,
+} from "./schemas";
 
 const CONTRAT = fileURLToPath(new URL("../../../openapi.yaml", import.meta.url));
 
+declare module "fastify" {
+  interface FastifyRequest {
+    /** Renseigné sur toutes les routes protégées, avant leur exécution. */
+    demandeur: Demandeur;
+  }
+}
 
+function representer(sondage: Sondage) {
+  return {
+    id: sondage.id,
+    question: sondage.question,
+    options: sondage.options,
+    mode: sondage.mode,
+    periode: {
+      debut: sondage.periode.dateDebut.toISOString(),
+      fin: sondage.periode.dateFin.toISOString(),
+    },
+    associationId: sondage.associationId,
+    createurId: sondage.createurId,
+    closLe: sondage.closLe?.toISOString() ?? null,
+  };
+}
 
 // Adapter HTTP entrant : il traduit HTTP <-> cas d'usage, rien de plus.
-// Les cas d'usage lui seront passés en paramètre par la composition root (main.ts).
+// Les routes n'interceptent aucune erreur et ne choisissent aucun statut d'erreur :
+// toute erreur remonte au gestionnaire unique (gestionnaire-erreurs.ts), sauf le jeton
+// invalide (401 et WWW-Authenticate), traité dans le bloc des routes protégées.
 export async function construireApp(
   creerSondage: Pick<CreerSondage, "executer">,
-  consulterSondage?: Pick<ConsulterSondage, "executer">,
-  listerSondages?: Pick<ListerSondages, "executer">,
-  consulterResultats?: Pick<ConsulterResultatsSondage, "executer">,
-  voter?: Pick<Voter, "executer">
+  verificateur: Pick<VerificateurJeton, "verifier">,
+  consulterSondage: Pick<ConsulterSondage, "executer">,
+  listerSondages: Pick<ListerSondages, "executer">,
+  consulterResultats: Pick<ConsulterResultatsSondage, "executer">,
+  voter: Pick<Voter, "executer">,
+  cloturerSondage: Pick<CloturerSondage, "executer">,
+  limiteurApi: LimiteurDebit,
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
+
+  enregistrerGestionnaireErreurs(app);
 
   await app.register(swagger, { mode: "static", specification: { path: CONTRAT, baseDir: "" } });
   await app.register(swaggerUi, { routePrefix: "/docs" });
 
-  type BodyNouveauSondage = {
-  question: string;
-  options: string[];
-  mode: "unique" | "multiple";
-  periode: {
-    debut: string;
-    fin: string;
-  };
-  associationId: string;
-  createurId: string;
-};
-
-
   app.get("/sante", async () => ({ statut: "ok" }));
 
-  // écrire ici les routes du contrat OpenAPI pour lesquels on veut générer des routes HTTP
+  // Toute route déclarée dans ce bloc exige un jeton valide, vérifié avant même de lire le corps.
+  app.decorateRequest("demandeur", null as unknown as Demandeur);
+  await app.register(async (protege) => {
+    // Avant la vérification du jeton : les 401 comptent aussi.
+    protege.addHook("onRequest", limiterDebit(limiteurApi));
+    protege.addHook("onRequest", async (request) => {
+      request.demandeur = await verificateur.verifier(request.headers.authorization);
+    });
 
-  app.get<{ Querystring: { associationId?: string; limite?: string; curseur?: string } }>("/sondages", async (request, reply) => {
-    if (!listerSondages) {
-      return reply.status(501).send({ message: "Liste des sondages non configurée" });
-    }
+    protege.setErrorHandler((erreur, request, reply) => {
+      const refus = (status: number, code: string, title: string, detail: string) =>
+        reply.code(status).type("application/problem+json")
+          .send({ type: TYPE_BASE + code, title, status, detail, instance: request.url });
 
-    try {
-      const page = await listerSondages.executer({
-        associationId: request.query.associationId ?? "",
-        limite: request.query.limite === undefined ? undefined : Number(request.query.limite),
-        curseur: request.query.curseur,
-      });
+      if (erreur instanceof JetonInvalide) {
+        reply.header("WWW-Authenticate", "Bearer");
+        return refus(401, "jeton-invalide", "Jeton invalide", erreur.message);
+      }
+      throw erreur; // remonte au gestionnaire unique : les 403 métier sont dans sa table
+    });
+
+    protege.get("/sondages", async (request, reply) => {
+      const requete = valider(SchemaListeSondagesQuery, request.query);
+      const page = await listerSondages.executer(requete);
       return reply.status(200).send({
-        sondages: page.sondages.map(sondage => ({
-          id: sondage.id,
-          question: sondage.question,
-          options: sondage.options,
-          mode: sondage.mode,
-          periode: {
-            debut: sondage.periode.dateDebut.toISOString(),
-            fin: sondage.periode.dateFin.toISOString(),
-          },
-          associationId: sondage.associationId,
-          createurId: sondage.createurId,
-        })),
+        sondages: page.sondages.map(representer),
         prochainCurseur: page.prochainCurseur,
       });
-    } catch (erreur) {
-      if (erreur instanceof RequeteSondagesInvalide) {
-        return reply.type("application/problem+json").status(400).send({
-          type: "about:blank",
-          title: "Requête de sondages invalide",
-          status: 400,
-          detail: erreur.message,
-        });
-      }
-      throw erreur;
-    }
-  });
+    });
 
-  app.post<{ Body: BodyNouveauSondage }>("/sondages", async (request, reply) => {
-    const commande = {
-  ...request.body,
-  periode: new PeriodeSondage(
-    new Date(request.body.periode.debut),
-    new Date(request.body.periode.fin),
-  ),
-};
-
-const sondage = await creerSondage.executer(commande);
-    reply
-      .header("Location", `/sondages/${sondage.id}`)
-      .status(201)
-      .send({
-        id: sondage.id,
-        question: sondage.question,
-        options: sondage.options,
-        mode: sondage.mode,
-        periode: {
-          debut: sondage.periode.dateDebut.toISOString(),
-          fin: sondage.periode.dateFin.toISOString(),
-        },
-        associationId: sondage.associationId,
-        createurId: sondage.createurId,
-      });
-  });
-
-  app.get<{ Params: { id: string } }>("/sondages/:id", async (request, reply) => {
-    if (!consulterSondage) {
-      return reply.status(501).send({ message: "Consultation des sondages non configurée" });
-    }
-
-    try {
-      const sondage = await consulterSondage.executer(request.params.id);
-      return reply.status(200).send({
-        id: sondage.id,
-        question: sondage.question,
-        options: sondage.options,
-        mode: sondage.mode,
-        periode: {
-          debut: sondage.periode.dateDebut.toISOString(),
-          fin: sondage.periode.dateFin.toISOString(),
-        },
-        associationId: sondage.associationId,
-        createurId: sondage.createurId,
-      });
-    } catch (erreur) {
-      if (erreur instanceof SondageIntrouvable) {
-        return reply.type("application/problem+json").status(404).send({
-          type: "about:blank",
-          title: "Sondage introuvable",
-          status: 404,
-          detail: erreur.message,
-        });
-      }
-      throw erreur;
-    }
-  });
-
-  app.get<{ Params: { id: string } }>("/sondages/:id/resultats", async (request, reply) => {
-    if (!consulterResultats) {
-      return reply.status(501).send({ message: "Consultation des résultats non configurée" });
-    }
-
-    try {
-      const resultats = await consulterResultats.executer(request.params.id);
-      return reply.status(200).send(resultats);
-    } catch (erreur) {
-      if (erreur instanceof SondageIntrouvable) {
-        return reply.type("application/problem+json").status(404).send({
-          type: "about:blank",
-          title: "Sondage introuvable",
-          status: 404,
-          detail: erreur.message,
-        });
-      }
-      throw erreur;
-    }
-  });
-
-  app.post<{
-    Params: { id: string };
-    Body: { votantId: string; options: string[] };
-  }>("/sondages/:id/votes", async (request, reply) => {
-    if (!voter) {
-      return reply.status(501).send({ message: "Vote non configuré" });
-    }
-    if (typeof request.body?.votantId !== "string" ||
-        !Array.isArray(request.body.options) ||
-        !request.body.options.every(option => typeof option === "string")) {
-      return reply.type("application/problem+json").status(400).send({
-        type: "about:blank",
-        title: "Requête invalide",
-        status: 400,
-        detail: "Le corps doit contenir votantId et un tableau options de chaînes",
-      });
-    }
-
-    try {
-      const vote = await voter.executer({
-        sondageId: request.params.id,
-        votantId: request.body.votantId,
-        choix: request.body.options,
-      });
+    protege.post("/sondages", async (request, reply) => {
+      const corps = valider(SchemaNouveauSondage, request.body);
+      const sondage = await creerSondage.executer({
+        ...corps,
+        periode: new PeriodeSondage(new Date(corps.periode.debut), new Date(corps.periode.fin)),
+      }, request.demandeur);
       return reply
-        .header("Location", `/sondages/${request.params.id}/votes/${vote.id}`)
+        .header("Location", `/sondages/${sondage.id}`)
+        .status(201)
+        .send(representer(sondage));
+    });
+
+    protege.get("/sondages/:id", async (request, reply) => {
+      const { id } = valider(SchemaParametresSondage, request.params);
+      const sondage = await consulterSondage.executer(id);
+      return reply.status(200).send(representer(sondage));
+    });
+
+    protege.get("/sondages/:id/resultats", async (request, reply) => {
+      const { id } = valider(SchemaParametresSondage, request.params);
+      const resultats = await consulterResultats.executer(id);
+      // Cache HTTP : le client garde sa copie mais revalide à chaque fois (no-cache).
+      // Si son ETag est encore le bon, 304 sans corps : seuls les en-têtes transiten
+      const corps = JSON.stringify(resultats);
+      const etag = calculerEtag(corps);
+      reply.header("ETag", etag).header("Cache-Control", "no-cache");
+      if (etagCorrespond(request.headers["if-none-match"], etag)) return reply.status(304).send();
+      return reply.status(200).type("application/json; charset=utf-8").send(corps);
+    });
+
+    protege.post("/sondages/:id/votes", async (request, reply) => {
+      const { id } = valider(SchemaParametresSondage, request.params);
+      const corps = valider(SchemaNouveauVote, request.body);
+      const vote = await voter.executer({ sondageId: id, choix: corps.options }, request.demandeur);
+      return reply
+        .header("Location", `/sondages/${id}/votes/${vote.id}`)
         .status(201)
         .send({
           id: vote.id,
@@ -206,36 +145,14 @@ const sondage = await creerSondage.executer(commande);
           options: vote.options,
           le: vote.le.toISOString(),
         });
-    } catch (erreur) {
-      let status: number;
-      let title: string;
-      if (erreur instanceof SondageIntrouvable) {
-        status = 404;
-        title = "Sondage introuvable";
-      } else if (erreur instanceof MembreRequis) {
-        status = 403;
-        title = "Membre requis";
-      } else if (erreur instanceof DejaVote || erreur instanceof SondageHorsPeriode) {
-        status = 409;
-        title = erreur instanceof DejaVote ? "Vote déjà enregistré" : "Sondage fermé";
-      } else if (
-        erreur instanceof BulletinVide ||
-        erreur instanceof OptionInconnue ||
-        erreur instanceof ChoixEnDouble ||
-        erreur instanceof ChoixUniqueDepasse
-      ) {
-        status = 422;
-        title = "Vote invalide";
-      } else {
-        throw erreur;
-      }
-      return reply.type("application/problem+json").status(status).send({
-        type: "about:blank",
-        title,
-        status,
-        detail: erreur.message,
-      });
-    }
+    });
+
+    // Action sur la ressource, sans corps : le demandeur vient du jeton, la date de l'horloge.
+    protege.post("/sondages/:id/cloture", async (request, reply) => {
+      const { id } = valider(SchemaParametresSondage, request.params);
+      const sondage = await cloturerSondage.executer(id, request.demandeur);
+      return reply.status(200).send(representer(sondage));
+    });
   });
 
   return app;

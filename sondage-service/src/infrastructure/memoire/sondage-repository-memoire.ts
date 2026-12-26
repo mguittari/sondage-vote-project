@@ -47,5 +47,6 @@ function copier(sondage: Sondage): Sondage {
       options: [...vote.options],
       le: new Date(vote.le.getTime()),
     })),
+    closLe: sondage.closLe,
   });
 }

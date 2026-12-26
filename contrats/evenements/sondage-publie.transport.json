@@ -1,0 +1,9 @@
+{
+  "exchange": "sondages.evenements",
+  "exchange_type": "topic",
+  "routing_key": "sondage.publie.v1",
+  "queue": "sondages.notifications.v1",
+  "rejection_queue": "sondages.notifications.v1.rejet",
+  "retry_delays_ms": [1000, 2000, 4000, 8000],
+  "max_attempts": 5
+}

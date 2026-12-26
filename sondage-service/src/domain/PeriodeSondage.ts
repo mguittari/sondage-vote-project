@@ -1,3 +1,9 @@
+import { ErreurDomaine } from "./erreurs";
+
+export class PeriodeInvalide extends ErreurDomaine {
+    readonly code = "periode-invalide";
+}
+
 export class PeriodeSondage {
 
     private readonly debut: Date;
@@ -6,13 +12,11 @@ export class PeriodeSondage {
     constructor(debut: Date, fin: Date) {
 
         if (isNaN(debut.getTime()) || isNaN(fin.getTime())) {
-            throw new Error("Les dates doivent être valides");
+            throw new PeriodeInvalide("Les dates doivent être valides");
         }
 
         if (debut >= fin) {
-            throw new Error(
-                "La date de début doit précéder la date de fin"
-            );
+            throw new PeriodeInvalide("La date de début doit précéder la date de fin");
         }
 
         this.debut = new Date(debut.getTime());

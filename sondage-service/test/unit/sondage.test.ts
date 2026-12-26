@@ -10,6 +10,8 @@ import {
   OptionsInsuffisantes,
   QuestionVide,
   Sondage,
+  SondageClos,
+  SondageDejaClos,
   SondageHorsPeriode,
   type NouveauSondage,
   type Vote,
@@ -177,5 +179,60 @@ describe("Sondage.voter : ordre des vérifications et intégrité", () => {
 
     expect(sondage.votes).toHaveLength(0);
     expect(() => sondage.voter("v-001", "u-1", ["Aix"], PENDANT)).not.toThrow();
+  });
+});
+
+describe("Sondage.clore", () => {
+  it("un sondage neuf est ouvert", () => {
+    const sondage = unSondage();
+    expect(sondage.estClos).toBe(false);
+    expect(sondage.closLe).toBeNull();
+  });
+
+  it("enregistre la date de clôture", () => {
+    const sondage = unSondage();
+    sondage.clore(PENDANT);
+    expect(sondage.estClos).toBe(true);
+    expect(sondage.closLe).toEqual(PENDANT);
+  });
+
+  it("refuse tout vote après la clôture, même pendant la période", () => {
+    const sondage = unSondage();
+    sondage.clore(PENDANT);
+    expect(() => sondage.voter("v-001", "u-1", ["Aix"], PENDANT)).toThrow(SondageClos);
+    expect(sondage.votes).toHaveLength(0);
+  });
+
+  it("garde les votes reçus avant la clôture", () => {
+    const sondage = unSondage();
+    sondage.voter("v-001", "u-1", ["Aix"], PENDANT);
+    sondage.clore(PENDANT);
+    expect(sondage.votes).toHaveLength(1);
+  });
+
+  it("refuse une seconde clôture et garde la première date", () => {
+    const sondage = unSondage();
+    sondage.clore(PENDANT);
+    expect(() => sondage.clore(APRES)).toThrow(SondageDejaClos);
+    expect(sondage.closLe).toEqual(PENDANT);
+  });
+
+  it("ne laisse pas modifier la date de clôture de l'extérieur", () => {
+    const sondage = unSondage();
+    const date = new Date(PENDANT);
+    sondage.clore(date);
+    date.setFullYear(2030);
+    sondage.closLe!.setFullYear(2031);
+    expect(sondage.closLe).toEqual(PENDANT);
+  });
+
+  it("restaure un sondage clos", () => {
+    const sondage = Sondage.restaurer("s-001", {
+      question: "Où ?", options: ["Aix", "Toulon"], mode: "unique",
+      periode: new PeriodeSondage(DEBUT, FIN), associationId: "a-001", createurId: "u-createur",
+      votes: [], closLe: PENDANT,
+    });
+    expect(sondage.closLe).toEqual(PENDANT);
+    expect(() => sondage.voter("v-001", "u-1", ["Aix"], PENDANT)).toThrow(SondageClos);
   });
 });

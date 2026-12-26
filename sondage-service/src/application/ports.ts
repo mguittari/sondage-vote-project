@@ -1,8 +1,20 @@
 import type { Sondage } from "../domain/sondage";
+import type { SondageClos } from "./evenements/sondage-clos";
+import type { SondagePublie } from "./evenements/sondage-publie";
+
+export interface PublieurEvenements {
+  publier(evenement: SondageClos | SondagePublie): Promise<void>;
+}
 
 export interface PositionCurseurSondage {
   debut: Date;
   id: string;
+}
+
+export interface CodecCurseurSondage {
+  encoder(position: PositionCurseurSondage): string;
+  /** Rejette un jeton invalide avec RequeteSondagesInvalide. */
+  decoder(curseur: string): PositionCurseurSondage;
 }
 
 export interface SondageRepository {
